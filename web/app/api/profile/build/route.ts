@@ -52,7 +52,14 @@ export async function POST(req: Request) {
     return Response.json({ id });
   }
 
-  if (plain) return save(answersToResume(answers));
+  if (plain) {
+    try {
+      return await save(answersToResume(answers));
+    } catch (err) {
+      console.error('[profile/build] plain save failed', err);
+      return Response.json({ error: 'The résumé could not be saved this time. Your answers are still here — try again.' }, { status: 502 });
+    }
+  }
 
   try {
     const { text: reply } = await completeText({

@@ -73,7 +73,10 @@ export function splitIntoBullets(text: string): string[] {
     .split(/\r?\n/)
     .map((l) => l.replace(/^\s*(?:[-*•‣–]|\d+[.)])\s+/, '').trim())
     .filter(Boolean);
-  const parts = lines.length > 1 ? lines : lines.flatMap((l) => l.split(/(?<=[.!?])\s+(?=[A-Z])/));
+  // Not after a title or company suffix: "Worked with Dr. Smith" is one sentence.
+  // shortcut: "Joined Acme Inc. Later…" stays one bullet; the person can split it in the preview.
+  const sentenceEnd = /(?<!\b(?:Dr|Mr|Mrs|Ms|Prof|St|Mt|Inc|Ltd|Co|Corp|Jr|Sr|vs|etc|No|Dept|Univ)\.)(?<=[.!?])\s+(?=[A-Z])/;
+  const parts = lines.length > 1 ? lines : lines.flatMap((l) => l.split(sentenceEnd));
   return parts
     .map((p) => p.trim().replace(/\.$/, ''))
     .filter((p) => p.length > 1)

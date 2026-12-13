@@ -78,6 +78,12 @@ describe('splitIntoBullets', () => {
   it('splits a paragraph by sentence', () => {
     expect(splitIntoBullets('I ran the till. Then I trained 3 new staff.')).toEqual(['I ran the till', 'Then I trained 3 new staff']);
   });
+  it('does not split after a title or company suffix', () => {
+    expect(splitIntoBullets('Worked with Dr. Smith on trials. Joined Acme Inc. Later led a team.')).toEqual([
+      'Worked with Dr. Smith on trials',
+      'Joined Acme Inc. Later led a team',
+    ]);
+  });
   it('keeps decimals and abbreviations inside a sentence', () => {
     expect(splitIntoBullets('Cut load time to 1.5s on the e.g. home page')).toEqual(['Cut load time to 1.5s on the e.g. home page']);
   });
