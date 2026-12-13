@@ -13,8 +13,9 @@ Updated 2026-12-13. Detailed history is in `CLAUDE.md` and `HANDOVER.md`.
 
 ## Next (waiting on the owner)
 
-1. Set a Moonshot monthly spend cap, then auto-tailor new openings.
-2. Get Adzuna and USAJOBS API keys, then search roles across all companies, not just followed ones.
+- Auto-tailor new openings: built, opt-in per person, capped per day; try it on production with the real model.
+
+1. Get Adzuna and USAJOBS API keys, then search roles across all companies, not just followed ones.
 
 ## Later
 

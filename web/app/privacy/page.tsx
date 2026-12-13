@@ -54,6 +54,13 @@ export default async function PrivacyPage() {
             jobs and applications waiting for you.
           </li>
           <li>
+            <strong>Automatic tailoring, if you turn it on:</strong> once a day, your résumé, your answers to skill
+            questions and a few new job postings that match the roles you want are sent to the AI provider to check
+            your fit, and strong fits are tailored the same way as when you press Tailor. We keep a record of which
+            postings were checked, their fit score, and the jobs and résumés it saved. It is off unless you turn it
+            on, and you can turn it off at any time.
+          </li>
+          <li>
             <strong>Your search profile:</strong> job titles, nearby roles, fields, industries, level and skills to
             search for. The AI provider drafts it from your résumé, your answers to skill questions, your LinkedIn
             text and the profile details it is allowed to see, and drafts it again when you add a résumé, answer

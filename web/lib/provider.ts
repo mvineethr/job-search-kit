@@ -29,11 +29,25 @@ export type ChatMessage = { role: 'user' | 'assistant'; content: string };
  * A 4xx that is not 429 means we sent something wrong; retrying elsewhere would hide
  * our own bug behind a second provider's response.
  */
-export function shouldFallback(err: { status?: number }): boolean {
+export function shouldFallback(err: { status?: number; type?: string; message?: string }): boolean {
   const status = err?.status;
   if (status === undefined) return true; // network-level failure
+  // The fallback bills the same account, so an empty balance fails there too.
+  if (isOutOfCredit(err)) return false;
   if (status === 429) return true;
   return status >= 500;
+}
+
+/**
+ * The account has run out of credit (prepaid balance empty, or the provider's quota hit).
+ * Moonshot answers 429 like a rate limit, but with type `exceeded_current_quota_error`;
+ * retrying does not help, only a top-up does. The message check covers gateways that drop the type.
+ */
+export function isOutOfCredit(err: unknown): boolean {
+  const e = (err ?? {}) as { status?: number; type?: string; message?: string; error?: { type?: string } };
+  if (e.type === 'exceeded_current_quota_error' || e.error?.type === 'exceeded_current_quota_error') return true;
+  if (e.status !== 429 && e.status !== 402 && e.status !== 403) return false;
+  return /insufficient balance|exceeded your current quota|quota is insufficient|balance is insufficient/i.test(e.message ?? '');
 }
 
 export function pickConfig(tier: Tier): ProviderConfig | null {
