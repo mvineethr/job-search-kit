@@ -108,17 +108,32 @@ async function planRun(cfg: AutoTailorConfig): Promise<{ tasks: Task[]; people: 
       preferences: person.preferences as never,
     });
     if (roles.length === 0) continue;
+    // Only the first 80 characters of each description here: enough for hasDescription, light
+    // enough to scan every new posting so unrelated ones cannot crowd out a wanted title.
+    // A posting is skipped once checked, except a failed check or a claim left by a run that died.
     const postings = (await q`
-      SELECT p.id, p.title, p.description, p.url, p.external_id, p.first_seen::text AS first_seen,
-             c.name AS company, c.ats, c.token
+      SELECT p.id, p.title, left(btrim(p.description), 80) AS description, p.url, p.external_id,
+             p.first_seen::text AS first_seen, c.name AS company, c.ats, c.token
       FROM postings p JOIN companies c ON c.id = p.company_id AND c.sid = ${person.sid}
       WHERE p.sid = ${person.sid} AND p.job_id IS NULL
         AND p.first_seen > now() - make_interval(days => ${cfg.maxAgeDays})
-        AND NOT EXISTS (SELECT 1 FROM auto_tailor_runs r WHERE r.sid = ${person.sid} AND r.posting_id = p.id)
-      ORDER BY p.first_seen DESC LIMIT 200`) as (Candidate & { ats: Ats })[];
+        AND NOT EXISTS (
+          SELECT 1 FROM auto_tailor_runs r WHERE r.sid = ${person.sid} AND r.posting_id = p.id
+            AND r.outcome <> 'failed' AND NOT (r.outcome = 'checking' AND r.created_at < now() - interval '1 hour'))
+      ORDER BY p.first_seen DESC LIMIT 5000`) as (Candidate & { ats: Ats })[];
     const saved = (await q`SELECT company, role FROM jobs WHERE sid = ${person.sid}`) as { company: string; role: string }[];
     const picked = pickCandidates(postings, roles, saved, left);
-    if (picked.length) lists.push(picked.map((posting) => ({ sid: person.sid, posting })));
+    if (picked.length === 0) continue;
+    const full = (await q`
+      SELECT id, description FROM postings
+      WHERE sid = ${person.sid} AND id IN (SELECT jsonb_array_elements_text(${JSON.stringify(picked.map((p) => p.id))}::jsonb))`) as {
+      id: string;
+      description: string;
+    }[];
+    const text = new Map(full.map((r) => [r.id, r.description]));
+    lists.push(
+      picked.filter((p) => text.has(p.id)).map((p) => ({ sid: person.sid, posting: { ...p, description: text.get(p.id)! } })),
+    );
   }
   return { tasks: interleave(lists, cfg.perRun), people: people.length };
 }
@@ -129,11 +144,15 @@ type Outcome = 'tailored' | 'weak' | 'failed' | 'no_credit' | 'skipped';
 async function runTask({ sid, posting: p }: Task, cfg: AutoTailorConfig): Promise<Outcome> {
   const q = sql();
   // Claim it first: the row both prevents a second check and counts toward today's limit.
-  const runId = randomUUID();
+  // A failed check, or a claim from a run that died, may be claimed again (each retry counts too).
   const claimed = (await q`
-    INSERT INTO auto_tailor_runs (id, sid, posting_id, outcome) VALUES (${runId}, ${sid}, ${p.id}, 'checking')
-    ON CONFLICT (sid, posting_id) DO NOTHING RETURNING id`) as { id: string }[];
+    INSERT INTO auto_tailor_runs (id, sid, posting_id, outcome) VALUES (${randomUUID()}, ${sid}, ${p.id}, 'checking')
+    ON CONFLICT (sid, posting_id) DO UPDATE SET outcome = 'checking', score = NULL, created_at = now()
+      WHERE auto_tailor_runs.outcome = 'failed'
+         OR (auto_tailor_runs.outcome = 'checking' AND auto_tailor_runs.created_at < now() - interval '1 hour')
+    RETURNING id`) as { id: string }[];
   if (claimed.length === 0) return 'skipped'; // another run got there first
+  const runId = claimed[0].id;
   const finish = (outcome: Outcome, score: number | null, jobId: string | null = null) =>
     q`UPDATE auto_tailor_runs SET outcome = ${outcome}, score = ${score}, job_id = ${jobId} WHERE id = ${runId} AND sid = ${sid}`;
 
