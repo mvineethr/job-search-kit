@@ -140,9 +140,20 @@ export function checkFix(resume: Resume, fix: Fix, today = new Date()): boolean 
     const span = careerYears(resume, today);
     after = after.replace(/\b(\d+)\+?\s*(?:years|yrs)\b/gi, (m, n) => (span !== null && Number(n) <= span ? 'years' : m));
   }
+  return addsNothing(source, fix.after, after);
+}
+
+/**
+ * True when `after` claims no number, name or outcome that `source` (lowercased) lacks.
+ * `checked` is the text numbers are read from, when it differs from `after` (the summary
+ * blanks out "N years" the dates support first).
+ */
+export function addsNothing(source: string, after: string, checked = after): boolean {
+  if (badHoles(after)) return false;
+  const text = checked.replaceAll(METRIC_NEEDED, ' ');
   const had = new Set(numbersIn(source));
-  if (numbersIn(after).some((n) => !had.has(n))) return false;
+  if (numbersIn(text).some((n) => !had.has(n))) return false;
   const claimed = outcomesIn(source);
-  if ([...outcomesIn(fix.after)].some((o) => !claimed.has(o))) return false;
-  return newNames(source, fix.after).length === 0;
+  if ([...outcomesIn(after)].some((o) => !claimed.has(o))) return false;
+  return newNames(source, after).length === 0;
 }

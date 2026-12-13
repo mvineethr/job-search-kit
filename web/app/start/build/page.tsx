@@ -6,7 +6,7 @@ export default function BuildPage() {
   return (
     <>
     <PageBar crumbs={[{ label: 'Build a résumé' }]} />
-    <div className="wrap col-720">
+    <div className="wrap build-wrap">
       <div className="page-head">
         <h1>Build your résumé</h1>
         <p className="sub">

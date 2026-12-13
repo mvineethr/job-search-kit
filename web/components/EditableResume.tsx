@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Resume, Role } from '@/lib/resume-schema';
 import { moveBullet } from '@/lib/resume-edit';
 import { APPLY_EVENT, applyFixes, type ApplyRequest } from '@/lib/review-fixes';
 import { DOCUMENT_CSS } from '@/styles/document';
+import { bulletTips, moveRole, newRole, splitIntoBullets } from '@/lib/garage';
 import EditableText from './EditableText';
 import MarkedText from './MarkedText';
 
@@ -44,46 +45,185 @@ function AddText({ label, multiline, onAdd }: { label: string; multiline?: boole
   );
 }
 
+type Draft = { title: string; company: string; location: string; start: string; end: string; did: string };
+const emptyDraft: Draft = { title: '', company: '', location: '', start: '', end: '', did: '' };
+
 /**
- * A role needs a title, a company and a bullet before it is valid, so it is added
- * through a small form rather than with placeholder text that could be saved.
+ * Adds a role from the person's own description. "Use my words" splits it into
+ * bullets as written; "Tidy into bullets" asks the model, whose bullets the server
+ * has already checked against the description. Either way the person sees and can
+ * change every bullet before the role goes in.
  */
-function AddRole({ onAdd }: { onAdd: (r: Role) => void }) {
-  const empty = { title: '', company: '', start: '', end: '', bullet: '' };
-  const [open, setOpen] = useState(false);
-  const [f, setF] = useState(empty);
-  if (!open) return <Ctl label="Add a role" onClick={() => setOpen(true)}>+ Add a role</Ctl>;
-  const ready = Boolean(f.title.trim() && f.company.trim() && f.bullet.trim());
-  const field = (k: keyof typeof empty, label: string) => (
+function AddExperience({
+  skills,
+  startOpen,
+  onAdd,
+}: {
+  skills: string[];
+  startOpen: boolean;
+  onAdd: (role: Role, atTop: boolean, newSkills: string[]) => void;
+}) {
+  const [open, setOpen] = useState(startOpen);
+  const [f, setF] = useState<Draft>(emptyDraft);
+  const [bullets, setBullets] = useState<string[] | null>(null);
+  const [found, setFound] = useState<string[]>([]);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [atTop, setAtTop] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (startOpen) ref.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }, [startOpen]);
+
+  if (!open) {
+    return (
+      <button type="button" className="btn btn-primary edit-only garage-add" onClick={() => setOpen(true)}>
+        + Add experience
+      </button>
+    );
+  }
+
+  const basics = Boolean(f.title.trim() && f.company.trim());
+  const reset = () => {
+    setF(emptyDraft);
+    setBullets(null);
+    setFound([]);
+    setPicked([]);
+    setNote(null);
+    setOpen(false);
+  };
+  const field = (k: keyof Draft, label: string, hint?: string) => (
     <label className="edit-form-row">
       {label}
-      <input className="edit-field" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
+      <input className="edit-field" value={f[k]} placeholder={hint} onChange={(e) => setF({ ...f, [k]: e.target.value })} />
     </label>
   );
+
+  async function tidy() {
+    setBusy(true);
+    setNote(null);
+    try {
+      const res = await fetch('/api/garage/experience', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: f.title, company: f.company, end: f.end, did: f.did, skills }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok !== true) throw new Error(data.error ?? 'That did not go through. Try again.');
+      setBullets(data.bullets);
+      const s: string[] = data.skills ?? [];
+      setFound(s);
+      setPicked(s);
+      if (data.dropped > 0) setNote(`${data.dropped} suggested ${data.dropped === 1 ? 'bullet was' : 'bullets were'} left out because ${data.dropped === 1 ? 'it' : 'they'} claimed something you did not write.`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'That did not go through. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const ready = basics && bullets !== null && bullets.some((b) => b.trim());
   return (
-    <div className="edit-form edit-only">
-      {field('title', 'Title')}
-      {field('company', 'Company')}
-      {field('start', 'Start')}
-      {field('end', 'End')}
-      {field('bullet', 'First bullet')}
-      <div>
+    <div className="garage-panel edit-only" ref={ref}>
+      <h3>Add experience</h3>
+      <div className="garage-grid">
+        {field('title', 'Job title')}
+        {field('company', 'Company or organisation')}
+        {field('start', 'Started', 'Mar 2024')}
+        {field('end', 'Finished', 'or Present')}
+        {field('location', 'Location (optional)')}
+      </div>
+      <label className="edit-form-row">
+        What did you do there?
+        <textarea
+          className="edit-field"
+          rows={4}
+          value={f.did}
+          placeholder="Your own words are fine. One thing per line works best. Include numbers you know: how many, how much, how often."
+          onChange={(e) => setF({ ...f, did: e.target.value })}
+        />
+      </label>
+      <div className="garage-actions">
+        <button type="button" className="btn btn-primary" disabled={!basics || f.did.trim().length < 10 || busy} onClick={tidy}>
+          {busy ? 'Writing bullets…' : 'Tidy into bullets'}
+        </button>
         <button
           type="button"
-          className="edit-ctl"
-          disabled={!ready}
+          className="btn"
+          disabled={!basics || !f.did.trim() || busy}
           onClick={() => {
-            onAdd({ title: f.title.trim(), company: f.company.trim(), start: f.start.trim(), end: f.end.trim(), bullets: [f.bullet.trim()] });
-            setF(empty);
-            setOpen(false);
+            setBullets(splitIntoBullets(f.did));
+            setFound([]);
+            setPicked([]);
+            setNote(null);
           }}
         >
-          Add role
+          Use my words
         </button>
-        <button type="button" className="edit-ctl" onClick={() => setOpen(false)}>
+        <button type="button" className="btn" onClick={reset}>
           Cancel
         </button>
       </div>
+      {note && <p className="hint">{note}</p>}
+
+      {bullets && (
+        <div className="garage-preview">
+          <p className="hint">Check each bullet. Nothing is added until you press Add to résumé.</p>
+          <ul>
+            {bullets.map((b, i) => (
+              <li key={i}>
+                <textarea
+                  className="edit-field"
+                  aria-label={`New bullet ${i + 1}`}
+                  rows={Math.max(1, Math.ceil(b.length / 70))}
+                  value={b}
+                  onChange={(e) => setBullets(bullets.map((x, j) => (j === i ? e.target.value : x)))}
+                />
+                <Ctl label={`Remove new bullet ${i + 1}`} onClick={() => setBullets(bullets.filter((_, j) => j !== i))}>
+                  ×
+                </Ctl>
+              </li>
+            ))}
+          </ul>
+          <Ctl label="Add a bullet" onClick={() => setBullets([...bullets, ''])}>
+            + Bullet
+          </Ctl>
+          {found.length > 0 && (
+            <fieldset className="garage-skills">
+              <legend className="hint">Skills you named. Add them to your Skills line?</legend>
+              {found.map((s) => (
+                <label key={s} className="chip">
+                  <input
+                    type="checkbox"
+                    checked={picked.includes(s)}
+                    onChange={(e) => setPicked(e.target.checked ? [...picked, s] : picked.filter((x) => x !== s))}
+                  />
+                  {s}
+                </label>
+              ))}
+            </fieldset>
+          )}
+          <label className="chip">
+            <input type="checkbox" checked={atTop} onChange={(e) => setAtTop(e.target.checked)} />
+            Put it first (most recent)
+          </label>
+          <div className="garage-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={!ready}
+              onClick={() => {
+                onAdd(newRole(f, bullets), atTop, picked);
+                reset();
+              }}
+            >
+              Add to résumé
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -132,7 +272,17 @@ function AddEducation({ onAdd }: { onAdd: (e: Education) => void }) {
  * résumé; the server validates it. Saves run one at a time, and only the latest
  * waiting one is sent.
  */
-export default function EditableResume({ id, initial, flags: initialFlags }: { id: string; initial: Resume; flags: string[] }) {
+export default function EditableResume({
+  id,
+  initial,
+  flags: initialFlags,
+  openAdd = false,
+}: {
+  id: string;
+  initial: Resume;
+  flags: string[];
+  openAdd?: boolean;
+}) {
   const router = useRouter();
   const [resume, setResume] = useState(initial);
   const [flags, setFlags] = useState(initialFlags);
@@ -172,9 +322,117 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
     }
   }
 
+  // Undo history: whole résumés, newest last. Each undo or redo is saved like any edit.
+  const past = useRef<Resume[]>([]);
+  const future = useRef<Resume[]>([]);
+  const [, bump] = useState(0);
+
   function change(next: Resume) {
+    past.current = [...past.current.slice(-49), resume];
+    future.current = [];
     setResume(next);
     void save(next);
+  }
+
+  function step(back: boolean) {
+    const from = back ? past : future;
+    const to = back ? future : past;
+    const target = from.current.at(-1);
+    if (!target) return;
+    from.current = from.current.slice(0, -1);
+    to.current = [...to.current, resume];
+    setResume(target);
+    bump((n) => n + 1);
+    void save(target);
+  }
+
+  // Ctrl/Cmd+Z outside a text box; inside one the browser's own undo still works.
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      const k = e.key.toLowerCase();
+      if (!(e.ctrlKey || e.metaKey) || (k !== 'z' && k !== 'y')) return;
+      e.preventDefault();
+      step(!(e.shiftKey || k === 'y'));
+    }
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  // Drag to reorder: bullets within their role, and whole roles.
+  type Drag = { kind: 'bullet'; role: number; index: number } | { kind: 'role'; index: number };
+  const drag = useRef<Drag | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const dragProps = (d: Drag, key: string) => ({
+    onDragOver: (e: DragEvent) => {
+      const cur = drag.current;
+      if (!cur || cur.kind !== d.kind || (cur.kind === 'bullet' && d.kind === 'bullet' && cur.role !== d.role)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setOver(key);
+    },
+    onDragLeave: () => setOver((o) => (o === key ? null : o)),
+    onDrop: (e: DragEvent) => {
+      const cur = drag.current;
+      drag.current = null;
+      setOver(null);
+      if (!cur || cur.kind !== d.kind) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (cur.kind === 'role') change(moveRole(resume, cur.index, d.index));
+      else if (d.kind === 'bullet' && cur.role === d.role) change(moveBullet(resume, d.role, cur.index, d.index));
+    },
+  });
+  const handle = (d: Drag, label: string) => (
+    <span
+      className="drag-handle edit-only"
+      draggable
+      title={`Drag to move ${label}`}
+      aria-hidden="true"
+      onDragStart={(e) => {
+        drag.current = d;
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', label);
+      }}
+      onDragEnd={() => {
+        drag.current = null;
+        setOver(null);
+      }}
+    >
+      ⠿
+    </span>
+  );
+
+  // One bullet at a time can have its coach open: tips from code, rewrites from the model.
+  type Coach = { role: number; bullet: string; state: 'idle' | 'loading' | 'ready' | 'error'; options: string[]; message?: string };
+  const [coach, setCoach] = useState<Coach | null>(null);
+
+  async function suggest(role: number, bullet: string) {
+    setCoach({ role, bullet, state: 'loading', options: [] });
+    try {
+      const res = await fetch('/api/garage/rewrite', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ resume, role, bullet }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data.ok !== true) throw new Error(data.error ?? (res.redirected ? 'Sign in again.' : 'No suggestions this time.'));
+      setCoach((c) =>
+        c && c.bullet === bullet
+          ? {
+              ...c,
+              state: 'ready',
+              options: data.options,
+              message: data.options.length
+                ? undefined
+                : 'Every suggestion added something your bullet does not say, so none are shown. Try again, or edit it yourself.',
+            }
+          : c,
+      );
+    } catch (err) {
+      setCoach((c) => (c && c.bullet === bullet ? { ...c, state: 'error', options: [], message: err instanceof Error ? err.message : 'Try again.' } : c));
+    }
   }
 
   // Fixes applied from the review panel go through the same state and save queue as typing.
@@ -205,8 +463,15 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
 
   return (
     <>
-      <p className="edit-status edit-only" aria-live="polite">
-        {status.kind === 'idle' && 'Click any text to edit it. Changes save when you click away.'}
+      <div className="edit-toolbar edit-only">
+        <button type="button" className="edit-ctl" onClick={() => step(true)} disabled={past.current.length === 0} title="Undo (Ctrl+Z)">
+          ↶ Undo
+        </button>
+        <button type="button" className="edit-ctl" onClick={() => step(false)} disabled={future.current.length === 0} title="Redo (Ctrl+Shift+Z)">
+          ↷ Redo
+        </button>
+      <p className="edit-status" aria-live="polite">
+        {status.kind === 'idle' && 'Click any text to edit it. Drag ⠿ to reorder. Changes save when you click away.'}
         {status.kind === 'saving' && 'Saving…'}
         {status.kind === 'saved' && 'Saved'}
         {status.kind === 'error' && (
@@ -218,6 +483,7 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
           </>
         )}
       </p>
+      </div>
 
       <article className="resume">
         <style>{DOCUMENT_CSS}</style>
@@ -303,9 +569,10 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
         <section id="sec-experience">
           <h2>Experience</h2>
           {resume.experience.map((role, i) => (
-            <div className="role" key={i}>
+            <div className={over === `r${i}` ? 'role drop-target' : 'role'} key={i} {...dragProps({ kind: 'role', index: i }, `r${i}`)}>
               <div className="role-line">
                 <span className="role-title">
+                  {handle({ kind: 'role', index: i }, `${role.title} at ${role.company}`)}
                   <EditableText value={role.title} label={`Role ${i + 1} title`} onCommit={(v) => setRole(i, { title: v })} />
                 </span>
                 <span className="role-meta">
@@ -338,8 +605,12 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
                 </span>
               </div>
               <ul>
-                {role.bullets.map((b, j) => (
-                  <li key={j}>
+                {role.bullets.map((b, j) => {
+                  const tips = bulletTips(b);
+                  const open = coach?.role === i && coach.bullet === b;
+                  return (
+                  <li key={j} className={over === `b${i}-${j}` ? 'drop-target' : undefined} {...dragProps({ kind: 'bullet', role: i, index: j }, `b${i}-${j}`)}>
+                    {handle({ kind: 'bullet', role: i, index: j }, `bullet ${j + 1}`)}
                     <EditableText
                       multiline
                       value={b}
@@ -364,12 +635,71 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
                     >
                       ×
                     </Ctl>
+                    <button
+                      type="button"
+                      className={tips.length ? 'edit-ctl coach-btn has-tips' : 'edit-ctl coach-btn'}
+                      aria-expanded={open}
+                      title={tips.length ? tips.join(' ') : 'Suggest better wording'}
+                      onClick={() => setCoach(open ? null : { role: i, bullet: b, state: 'idle', options: [] })}
+                    >
+                      {tips.length ? `${tips.length} ${tips.length === 1 ? 'tip' : 'tips'}` : 'Improve'}
+                    </button>
+                    {open && coach && (
+                      <div className="coach edit-only" role="region" aria-label="Bullet coach">
+                        {tips.length > 0 && (
+                          <ul className="coach-tips">
+                            {tips.map((t) => (
+                              <li key={t}>{t}</li>
+                            ))}
+                          </ul>
+                        )}
+                        {coach.state === 'idle' && (
+                          <button type="button" className="btn btn-primary" onClick={() => void suggest(i, b)}>
+                            Suggest better wording
+                          </button>
+                        )}
+                        {coach.state === 'loading' && <p className="hint">Writing options… about 15 seconds</p>}
+                        {coach.options.map((o) => (
+                          <div key={o} className="coach-option">
+                            <span>{marked(o)}</span>
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => {
+                                setRole(i, { bullets: replaceAt(role.bullets, j, o) });
+                                setCoach(null);
+                              }}
+                            >
+                              Use this
+                            </button>
+                          </div>
+                        ))}
+                        {coach.message && <p className="hint">{coach.message}</p>}
+                        {coach.state === 'ready' && coach.options.length > 0 && (
+                          <p className="hint">Each option says only what your bullet says. Undo brings the old one back.</p>
+                        )}
+                        <button type="button" className="edit-ctl" onClick={() => setCoach(null)}>
+                          Close
+                        </button>
+                      </div>
+                    )}
                   </li>
-                ))}
+                  );
+                })}
                 <li className="edit-only">
                   <AddText label="Add a bullet" multiline onAdd={(v) => setRole(i, { bullets: [...role.bullets, v] })} />
                 </li>
               </ul>
+              <Ctl label="Move role up" disabled={i === 0} onClick={() => change(moveRole(resume, i, i - 1))}>
+                ↑ Role
+              </Ctl>
+              <Ctl
+                label="Move role down"
+                disabled={i === resume.experience.length - 1}
+                onClick={() => change(moveRole(resume, i, i + 1))}
+              >
+                ↓ Role
+              </Ctl>
               <Ctl
                 label={`Delete role ${role.title} at ${role.company}`}
                 disabled={resume.experience.length === 1}
@@ -379,7 +709,17 @@ export default function EditableResume({ id, initial, flags: initialFlags }: { i
               </Ctl>
             </div>
           ))}
-          <AddRole onAdd={(r) => change({ ...resume, experience: [...resume.experience, r] })} />
+          <AddExperience
+            skills={resume.skills}
+            startOpen={openAdd}
+            onAdd={(r, atTop, newSkills) =>
+              change({
+                ...resume,
+                experience: atTop ? [r, ...resume.experience] : [...resume.experience, r],
+                skills: [...resume.skills, ...newSkills],
+              })
+            }
+          />
         </section>
 
         <section id="sec-education" className={resume.education.length ? undefined : 'edit-only'}>

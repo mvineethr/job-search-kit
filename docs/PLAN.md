@@ -9,6 +9,7 @@ Updated 2026-12-13. Detailed history is in `CLAUDE.md` and `HANDOVER.md`.
 - PR #14: follow companies and pull their jobs (checked live 2026-12-12: 5 companies, 1,778 openings)
 - PR #15: apply queue and notifications
 - PR #16: starter companies, search profile, pay, locations and match tips
+- Résumé garage: hub page, live-preview builder with a no-AI option, add experience, drag to reorder, undo, bullet tips and checked AI rewrites, checklist
 
 ## Next (waiting on the owner)
 

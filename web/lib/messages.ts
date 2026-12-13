@@ -76,3 +76,13 @@ export function linkedinMessage(o: {
     `MY RESUME:\n${o.resumeText}`,
   ].join('\n');
 }
+
+/** One bullet to reword, with only its role for context: nothing else about the person. */
+export function rewriteMessage(role: { title: string; company: string; end: string }, bullet: string): string {
+  return [`ROLE: ${role.title} at ${role.company}${role.end ? ` (until ${role.end})` : ''}`, '', `BULLET:\n${bullet.trim()}`].join('\n');
+}
+
+/** A new role and the person's own words about it. */
+export function experienceMessage(role: { title: string; company: string; end: string; did: string }): string {
+  return [`ROLE: ${role.title} at ${role.company}${role.end ? ` (until ${role.end})` : ''}`, '', `WHAT I DID:\n${role.did.trim()}`].join('\n');
+}
