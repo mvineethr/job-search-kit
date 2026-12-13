@@ -31,6 +31,7 @@ export async function POST(req: Request) {
     q`DELETE FROM letters WHERE sid = ${sid}`,
     q`DELETE FROM resumes WHERE sid = ${sid}`,
     q`DELETE FROM notifications WHERE sid = ${sid}`,
+    q`DELETE FROM auto_tailor_runs WHERE sid = ${sid}`,
     q`DELETE FROM postings WHERE sid = ${sid}`,
     q`DELETE FROM companies WHERE sid = ${sid}`,
     q`DELETE FROM jobs WHERE sid = ${sid}`,

@@ -211,6 +211,23 @@ async function createSchema(): Promise<void> {
     )`;
   await q`CREATE INDEX IF NOT EXISTS notifications_sid_idx ON notifications (sid, created_at DESC)`;
 
+  // Auto-tailoring (lib/auto-tailor.ts): off until the person turns it on, since every check costs AI credit.
+  await q`ALTER TABLE profiles ADD COLUMN IF NOT EXISTS auto_tailor BOOLEAN NOT NULL DEFAULT false`;
+  // One row per posting the daily run checked, so a posting is never checked twice and the
+  // per-person daily limit can be counted. posting_id has no foreign key: closed postings are deleted.
+  await q`
+    CREATE TABLE IF NOT EXISTS auto_tailor_runs (
+      id         TEXT PRIMARY KEY,
+      sid        TEXT NOT NULL,
+      posting_id TEXT NOT NULL,
+      job_id     TEXT REFERENCES jobs(id) ON DELETE SET NULL,
+      outcome    TEXT NOT NULL,
+      score      INTEGER,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+      UNIQUE (sid, posting_id)
+    )`;
+  await q`CREATE INDEX IF NOT EXISTS auto_tailor_runs_sid_idx ON auto_tailor_runs (sid, created_at DESC)`;
+
   await q`CREATE INDEX IF NOT EXISTS jobs_sid_idx ON jobs (sid, created_at DESC)`;
   await q`CREATE INDEX IF NOT EXISTS letters_sid_idx ON letters (sid, job_id)`;
   await q`CREATE INDEX IF NOT EXISTS resumes_sid_idx ON resumes (sid, updated_at DESC)`;

@@ -18,6 +18,7 @@ import {
   type SearchProfile,
 } from '@/lib/search-profile';
 import { suggestCompanies, STARTER_COMPANIES } from '@/lib/starter-companies';
+import { autoTailorConfig } from '@/lib/auto-tailor';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,7 +41,14 @@ export default async function OpeningsPage({
     SELECT id, sid, ats, token, name, checked_at, check_error FROM companies
     WHERE sid = ${sid} ORDER BY name`) as unknown as CompanyRow[];
   const profile = await getProfile(sid);
-  const spRows = (await q`SELECT search_profile FROM profiles WHERE sid = ${sid}`) as { search_profile: unknown }[];
+  const spRows = (await q`SELECT search_profile, auto_tailor FROM profiles WHERE sid = ${sid}`) as {
+    search_profile: unknown;
+    auto_tailor: boolean;
+  }[];
+  const autoOn = spRows[0]?.auto_tailor === true;
+  const [auto] = (await q`
+    SELECT count(*) FILTER (WHERE outcome = 'tailored')::int AS tailored, count(*)::int AS checked
+    FROM auto_tailor_runs WHERE sid = ${sid} AND created_at > now() - interval '7 days'`) as { tailored: number; checked: number }[];
   const sp = readSearchProfile(spRows[0]?.search_profile);
   const skills = (sp?.skills ?? []).map((x) => x.toLowerCase());
   // Openings that mention more of the person's skills come first; ties stay newest first.
@@ -115,11 +123,17 @@ export default async function OpeningsPage({
             <p className="notice notice-ok">
               {profileNote === 'built'
                 ? 'Your search profile is ready. Check it below and change anything that is not you.'
-                : 'Saved your search profile.'}
+                : profileNote === 'auto-on'
+                  ? 'Auto-tailoring is on. The next daily check picks up new openings.'
+                  : profileNote === 'auto-off'
+                    ? 'Auto-tailoring is off.'
+                    : 'Saved your search profile.'}
             </p>
           )}
 
           <SearchProfileCard sp={sp} behind={behind} />
+
+          {companies.length > 0 && <AutoTailorCard on={autoOn} hasRoles={roles.length > 0} recent={auto} />}
 
           {(forYou.length > 0 || more.length > 0) && (
             <section className="card">
@@ -455,6 +469,44 @@ function SearchProfileCard({ sp, behind }: { sp: SearchProfile | null; behind: b
           {build('Rebuild from my résumé')}
           {sp.edited && <span className="hint">Rebuilding replaces your changes.</span>}
         </div>
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Opt-in daily tailoring for strong fits. Off by default: every check spends AI credit.
+ * The copy states only what lib/auto-tailor.ts does.
+ */
+function AutoTailorCard({ on, hasRoles, recent }: { on: boolean; hasRoles: boolean; recent?: { tailored: number; checked: number } }) {
+  const cfg = autoTailorConfig();
+  if (cfg.perDay <= 0) return null;
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Tailor strong fits for me</h2>
+        {on && <span className="tag">On</span>}
+      </div>
+      <div className="card-body stack">
+        <p className="hint">
+          Once a day, after new openings come in, the app checks your fit for up to {cfg.perDay} new ones whose title
+          matches the roles you want. When one is a strong fit ({cfg.minScore} or more, with no must-have like years
+          or a degree missing), it saves the job and tailors your résumé for it, with the same checks as tailoring by
+          hand. You get a notification, then review it and apply yourself. Nothing is ever sent to an employer.
+        </p>
+        {!hasRoles && <p className="notice">Add the roles you want to your search profile first; without them nothing is checked.</p>}
+        {on && recent && recent.checked > 0 && (
+          <p className="hint tnum">
+            Last 7 days: {recent.checked} checked, {recent.tailored} tailored.
+          </p>
+        )}
+        <form method="post" action="/api/profile/search" className="row">
+          <input type="hidden" name="op" value="auto" />
+          <input type="hidden" name="on" value={on ? '0' : '1'} />
+          <button type="submit" className={`btn btn-sm${on ? '' : ' btn-primary'}`}>
+            {on ? 'Turn off' : 'Turn on'}
+          </button>
+        </form>
       </div>
     </section>
   );

@@ -1,11 +1,10 @@
-import { randomUUID } from 'node:crypto';
 import { requireSid } from '@/lib/auth';
 import { ensureSchema, sql } from '@/lib/db';
 import { loadAnswers } from '@/lib/answers';
 import { viewMatch } from '@/lib/match';
 import { runMatch } from '@/lib/run-match';
 import { backWithError, redirectTo } from '@/lib/redirect';
-import { fetchForm } from '@/lib/apply';
+import { hasDescription, jobFromPosting, questionsNote } from '@/lib/save-posting';
 import { notify } from '@/lib/notifications';
 import type { Ats } from '@/lib/job-sources';
 
@@ -47,8 +46,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const p = rows[0];
   if (!p) return backWithError(req, '/jobs/openings', 'That opening has closed.');
   if (p.job_id) return redirectTo(req, `/jobs/${p.job_id}`);
-  // Same bar as adding a job by hand: the fit check and tailoring need the posting's text.
-  if (p.description.trim().length < 80) {
+  if (!hasDescription(p)) {
     return backWithError(
       req,
       '/jobs/openings',
@@ -56,24 +54,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     );
   }
 
-  const jobId = randomUUID();
-  // The link goes at the end so the job page, the letter and the person can find the posting.
-  const description = `${p.description}\n\nPosting: ${p.url}`;
-  await q.transaction([
-    q`INSERT INTO jobs (id, sid, company, role, description) VALUES (${jobId}, ${sid}, ${p.company}, ${p.title}, ${description})`,
-    q`UPDATE postings SET job_id = ${jobId} WHERE id = ${id} AND sid = ${sid}`,
-  ]);
-
-  // The application form, so the job page can say what only the person can answer.
-  const applyForm = await fetchForm(p.ats, p.token, p.external_id);
-  if (applyForm) await q`UPDATE postings SET form = ${JSON.stringify(applyForm)}::jsonb WHERE id = ${id} AND sid = ${sid}`;
-  const yours = applyForm?.filter((f) => f.who === 'you' && f.required).length;
-  await notify(
-    sid,
-    `Waiting for you to apply: ${p.title} at ${p.company}` +
-      (yours ? ` (${yours} ${yours === 1 ? 'question' : 'questions'} only you can answer)` : ''),
-    `/jobs/${jobId}`,
-  );
+  const { jobId, description, yours } = await jobFromPosting(sid, { ...p, id });
+  await notify(sid, `Waiting for you to apply: ${p.title} at ${p.company}${questionsNote(yours)}`, `/jobs/${jobId}`);
 
   const match = await runMatch(sid, { id: jobId, company: p.company, role: p.title, description });
   if (match && viewMatch(match, await loadAnswers(sid)).openQuestions.length > 0) {
