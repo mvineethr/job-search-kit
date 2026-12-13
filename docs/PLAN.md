@@ -1,0 +1,27 @@
+# Plan
+
+Updated 2026-12-13. Detailed history is in `CLAUDE.md` and `HANDOVER.md`.
+
+## Done
+
+- PR #12: LinkedIn fixer and cold email pages
+- PR #13: richer profile
+- PR #14: follow companies and pull their jobs (checked live 2026-12-12: 5 companies, 1,778 openings)
+- PR #15: apply queue and notifications
+- PR #16: starter companies, search profile, pay, locations and match tips
+
+## Next (waiting on the owner)
+
+1. Set a Moonshot monthly spend cap, then auto-tailor new openings.
+2. Get Adzuna and USAJOBS API keys, then search roles across all companies, not just followed ones.
+
+## Later
+
+- A browser extension that fills application forms in the person's own tab.
+- Email notifications (needs a domain verified in Resend).
+- Outcome tracking (applied, heard back, interview).
+- Interview prep, cover-letter editing, MCP server.
+
+## Small fixes
+
+- Remove the "Pro — Not offered yet" card from `web/components/Landing.tsx` (no paid plans).
