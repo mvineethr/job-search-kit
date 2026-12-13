@@ -11,7 +11,7 @@ source:
 
 1. **Claude Code plugin** — `skills/`, `commands/`, `prompts/linkedin/`, `shared/`,
    `scripts/render_pdf.py`. Installable via `.claude-plugin/`.
-2. **Web app** — `web/` (Next.js), deployed on Vercel, with accounts (Better Auth: email + password, Google, LinkedIn).
+2. **Web app** — `web/` (Next.js on Vercel Hobby, Neon Postgres, Moonshot Kimi models), with accounts (Better Auth: email + password, Google, LinkedIn).
 
 Both read their prompt substance from **`core/*.md`**. A future MCP server is planned as a
 third surface (free distribution, not revenue).
@@ -196,55 +196,43 @@ cd web && npm run eval -- --label <name> --dry-run   # prompt test set (needs .e
 
 ## Status
 
-**On `main` (deploys to production):**
-- **S1–S4**, via PRs #3 and #4 (merged by 2026-10-09):
-  - résumés: add, streaming review, tailoring with audit, cover letters, metric questions, filler-phrase check, `/ats-check`, Word/PDF
-  - jobs hub and fit score
-  - onboarding: `/start` and the guided builder
-  - accounts: real accounts (Better Auth), `/admin`, the `/agree` terms gate, `/privacy`, `/terms`, `/help`, `/settings` with export and deletion
-- **S5:**
-  - inline résumé editing plus a stale-score note: [mvineethr/job-search-kit#5](https://github.com/mvineethr/job-search-kit/pull/5)
-  - sign-in and create-account side by side, with dark-mode inputs and links fixed: [mvineethr/job-search-kit#6](https://github.com/mvineethr/job-search-kit/pull/6)
-  - the full **Workbench** redesign (sidebar layout, Geist, cobalt; spec `docs/superpowers/specs/2026-10-17-workbench-redesign-design.md`): [mvineethr/job-search-kit#7](https://github.com/mvineethr/job-search-kit/pull/7), merged 2026-10-17
+Product goals and rules: `docs/PRD.md`. Roadmap: `docs/PLAN.md` (keep both current).
 
-Production was not checked after these merges. LinkedIn sign-in is untested (no app yet).
+**On `main` (deploys to production, live at job-search-kit-wine.vercel.app):** everything
+through PR #16: résumés, review, tailoring, fit score, onboarding, accounts and terms gate
+(S1–S5); landing page and top bar (#9); prompt test set (#10); review fixes you can apply
+(#11); LinkedIn fixer and cold email (#12); richer profile with `profiles.preferences` (#13);
+followed-company job pull with a daily cron (#14, checked live 2026-12-12: 5 companies,
+1,778 openings); apply queue and notifications (#15); starter companies, search profile,
+pay, locations and match tips (#16).
 
-**Open PR (S6):** [mvineethr/job-search-kit#9](https://github.com/mvineethr/job-search-kit/pull/9), branch `claude/ai-writing-assistant-landing-17d468`. It adds the public landing page at `/`, fixes Codex's two copy findings, makes purple the accent, and replaces the sidebar with the top bar (`AppNav`). 178 tests; checked locally in light and dark at 375/800/1440px. Not merged. Its Plans section still has a "Pro — Not offered yet" card, which conflicts with zero monetization: remove it before merging unless the owner says otherwise.
+**Still open from earlier sessions:**
+- The landing page still has a "Pro — Not offered yet" card; remove it (zero monetization).
+- `claude/profile-location-dropdowns` (held, unpushed, needs a rebase).
+- Legal gaps: no contact email or governing-law state (wait on a rename), Moonshot and
+  Neon facts in `/privacy` unverified, no lawyer review. LinkedIn sign-in untested (no app).
 
-**Held off `main` (S5):**
-- `claude/profile-location-dropdowns` (`73a15cd`, unpushed; the owner asked to hold it): a state dropdown plus a city `datalist` (`lib/places.ts`, `components/LocationFields.tsx`), and a "how did you find us" list. It was written against the pre-Workbench `AboutForm.tsx` and `globals.css`, so it needs a rebase.
-- `claude/distracted-mendeleev-256d1d` (16 local commits, another session): the prompt test set (a runner, scoring, a before/after table, blind A/B pages). It waits for the owner's yes before its first paid run.
+**Not built:** interview prep, cover-letter editing, outcome tracking, MCP server, browser
+extension, email notifications.
 
-**Legal gaps:** no contact email yet (waits on the project rename; pages fall back to Settings +
-GitHub), no governing-law state, Moonshot and Neon facts in `/privacy` unverified, no lawyer
-review.
-
-**Cold email and LinkedIn** (`/email`, `/linkedin`): built on branch `claude/linkedin-cold-email-nu929x`, not yet run against the live model.
-
-**Not built:** interview prep (mocked up), cover-letter editing, outcome tracking, MCP server. Pages exist as
-honest "Not built yet" placeholders.
-
-**Known weaknesses:** restored bullets still land at the end of their role, though people can
-now move them; cover letters can't be edited in the app; editing has no undo (deletes ask
-first, and a master's original upload stays in `source_text`); the ATS check uses one extractor
-(unpdf), and real ATSs vary.
+**Known weaknesses:** restored bullets land at the end of their role; editing has no undo;
+the ATS check uses one extractor (unpdf).
 
 ## Next
 
-0. PR #9: remove the Pro card (or the whole Plans section), merge, check signed-out `/` and the top bar on production, delete the S6 throwaway account (`navtest-…@example.com`, "Nav Test Person"), and update the Workbench spec to purple + top nav.
-1. Check production after PRs #5–#7, and compare a résumé's print preview with the export: the redesign must not change the document. Then rebase and push `claude/profile-location-dropdowns`, and delete the S5 throwaway accounts (`edit-test-1017@example.com`, `edit-test-other-1017@example.com`).
-2. Publish the Google OAuth app out of Testing. LinkedIn app (needs a Company Page).
-3. Rename the project (`SITE_NAME` in `lib/site.ts`), then set `NEXT_PUBLIC_CONTACT_EMAIL` and `NEXT_PUBLIC_GOVERNING_STATE`; verify Moonshot (location, retention, training) and Neon region against `/privacy`.
-4. Moonshot spend cap — sign-up is open with no limits.
-5. Buy a domain, verify it in Resend, set `EMAIL_FROM`: turns on emailed password resets.
-6. Quality series, in order (decided 2026-10-16):
-   - inline editing: done
-   - a prompt test set of fictional résumé/job pairs scored for invented content, keyword coverage, bullet strength and filler: built, held; then rewrite `core/` against it
-   - the output template
-   - a UI pass: done as the Workbench redesign
-   - outcome tracking (applied → heard back → interview). **Internal goal, never in copy:** résumés made here get picked more than 50% of the time, measured by outcome tracking.
-7. Keyword coverage on the tailored document, as a separate number from fit.
-8. Cold email, then the LinkedIn fixer (reads `profiles.linkedin_text`).
+See `docs/PLAN.md`. In short, waiting on the owner:
+1. Moonshot monthly spend cap (sign-up is open with no limits), then auto-tailor new openings.
+2. Adzuna and USAJOBS API keys, then role search across all companies.
+
+Also outstanding: publish the Google OAuth app out of Testing; rename the project
+(`SITE_NAME`), then set the contact email and state; buy a domain for Resend email.
+**Internal goal, never in copy:** résumés made here get picked more than 50% of the time,
+measured by outcome tracking.
+
+## Working locally
+
+- `git pull` on `main` before running locally. `web/.env.local` may point at the
+  production database: use throwaway `@example.com` accounts, never real data.
 
 ## Session History
 
@@ -255,3 +243,4 @@ first, and a master's original upload stays in `source_text`); the ATS check use
 - **S4** (2026-10-01) - Merged `main`, pushed, opened PR #3; Google OAuth client + Vercel env, Google sign-in working locally. Legal layer: proxy-enforced `/agree` clickwrap (Terms + Privacy, AI, 16+; version recorded), `/privacy` written against the code, `/terms`, `/help`, profile menu, `/settings` with data export and one-transaction account deletion, fonts self-hosted. Contact email and state wait on a rename. 110 → 117 tests; `a7d4b48` not pushed.
 - **S5** (2026-10-16 → 10-17) - Competitor refresh (Sonnet subagent; prices unverified): still no rival checks for invented content; the table stakes we lack are a job tracker/extension, a LinkedIn optimizer and interview prep; recruiters distrust AI résumés. Owner wants every part improved; prompts are drafts; a 50% picked rate is the internal goal, never a claim. Built inline editing subagent-driven (spec → plan → 5 reviewed tasks → whole-branch review, which caught redirected saves showing "Saved"), clicked through live, merged (PR #5); auth switch + dark-mode fixes (PR #6); location/source dropdowns (held branch); the Workbench redesign ran in a parallel session (PR #7). 120 → 141 tests here, 178 after the redesign.
 - **S6** (2026-10-17) - Public landing page at `/` for signed-out visitors (proxy exempts exactly `/`; scripted typing demo, use cases, integrations, plans); Codex review caught two over-claims (Google card on deployments without keys, "export any résumé"), both fixed; then purple became the app accent and the sidebar became a sticky top bar (`AppNav`, name top-right, tabs fold into the menu below 1024px). PR #9, 178 tests, not merged; the Pro card conflicts with zero monetization.
+- **S7** (2026-10-18 → 2026-12-12) - PRs #9–#16: landing page and top bar, prompt test set, applyable review fixes, LinkedIn fixer and cold email, richer profile, followed-company job pull (daily cron), apply queue with notifications (the person always submits), starter companies and AI search profile. Added `docs/PRD.md` and `docs/PLAN.md`.
