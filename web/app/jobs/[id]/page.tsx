@@ -10,6 +10,8 @@ import PageBar from '@/components/PageBar';
 import GenerateButton from '@/components/GenerateButton';
 import ConfirmButton from '@/components/ConfirmButton';
 import type { FormQuestion } from '@/lib/apply';
+import { openForChat, type OpenRequirement } from '@/lib/match-chat';
+import MatchChat from '@/components/MatchChat';
 
 export const dynamic = 'force-dynamic';
 
@@ -102,7 +104,19 @@ function ApplyCard({ url, form, tailored, letter }: { url: string; form: FormQue
  * Plain next steps from the verified requirements. Nothing here suggests a claim:
  * a gap is either something they did and can say (the questions) or a real gap.
  */
-function ImproveCard({ view, jobId, tailored }: { view: MatchView; jobId: string; tailored: boolean }) {
+function ImproveCard({
+  view,
+  jobId,
+  tailored,
+  open,
+  masterId,
+}: {
+  view: MatchView;
+  jobId: string;
+  tailored: boolean;
+  open: OpenRequirement[];
+  masterId?: string;
+}) {
   const missing = view.requirements.filter((r) => r.kind === 'must' && r.status === 'missing');
   const partial = view.requirements.filter((r) => r.status === 'partial' && !r.answered);
   // Answered "tried it": shown honestly on the tailored résumé, never as experience.
@@ -140,18 +154,21 @@ function ImproveCard({ view, jobId, tailored }: { view: MatchView; jobId: string
     );
   if (!tailored)
     steps.push(<>Tailor your résumé for this job. It leads with what this posting asks for and keeps only what is true.</>);
-  if (steps.length === 0) return null;
+  if (steps.length === 0 && open.length === 0) return null;
   return (
     <section className="card">
       <div className="card-head">
         <h2>How to improve your match</h2>
       </div>
       <div className="card-body">
-        <ol className="apply-list">
-          {steps.map((x, i) => (
-            <li key={i}>{x}</li>
-          ))}
-        </ol>
+        {steps.length > 0 && (
+          <ol className="apply-list">
+            {steps.map((x, i) => (
+              <li key={i}>{x}</li>
+            ))}
+          </ol>
+        )}
+        {open.length > 0 && <MatchChat jobId={jobId} open={open} masterId={masterId} />}
       </div>
     </section>
   );
@@ -283,7 +300,17 @@ export default async function JobPage({
             {view?.score != null && wasScore !== null && view.score !== wasScore
               ? `Your fit went from ${wasScore} to ${view.score} from what you told us.`
               : 'They apply to every job you tailor to from now on.'}
+            {tailored && ' Your tailored résumé was made before them; tailor again to use them.'}
           </p>
+        )}
+        {answered && tailored && master && (
+          <GenerateButton
+            action="/api/tailor"
+            jobId={job.id}
+            resumeId={master.id}
+            label="Tailor again"
+            busyLabel="Tailoring… about a minute"
+          />
         )}
 
         {posting && !job.applied_at && (
@@ -340,7 +367,13 @@ export default async function JobPage({
               </div>
             </aside>
             <div className="stack">
-              <ImproveCard view={view} jobId={job.id} tailored={Boolean(tailored)} />
+              <ImproveCard
+                view={view}
+                jobId={job.id}
+                tailored={Boolean(tailored)}
+                open={openForChat(view)}
+                masterId={master?.id}
+              />
               {view.checkYourself.length > 0 && (
                 <p className="notice">
                   <strong>Check these yourself.</strong> Résumés do not usually say them, so they
