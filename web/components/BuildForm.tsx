@@ -1,9 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Elapsed from './Elapsed';
 import type { BuildAnswersInput } from '@/lib/build-answers';
+import { splitIntoBullets } from '@/lib/garage';
+import { renderResumeBody } from '@/lib/render-resume';
+import type { Resume } from '@/lib/resume-schema';
+import { DOCUMENT_CSS } from '@/styles/document';
 
 type Role = { title: string; company: string; start: string; end: string; did: string };
 type Edu = { degree: string; school: string; year: string };
@@ -38,6 +42,38 @@ function Field({
   );
 }
 
+/**
+ * The résumé as the answers stand, redrawn on every keystroke. Bullets are the
+ * person's words split by line or sentence: exactly what "Use my words" saves.
+ * Empty fields show what goes there, in brackets, so the shape is clear from the start.
+ */
+function preview(about: Record<string, string>, roles: Role[], education: Edu[], skills: string): Resume {
+  const t = (v: string, fallback: string) => v.trim() || fallback;
+  return {
+    name: t(about.name, '[Your name]'),
+    ...(about.targetTitle.trim() ? { targetTitle: about.targetTitle.trim() } : {}),
+    contact: {
+      location: about.location.trim() || undefined,
+      phone: about.phone.trim() || undefined,
+      email: about.email.trim() || undefined,
+      linkedin: about.linkedin.trim() || undefined,
+    },
+    summary: '',
+    skills: skills.split(/[,;\n]/).map((x) => x.trim()).filter(Boolean),
+    experience: roles.map((r) => {
+      const bullets = splitIntoBullets(r.did);
+      return {
+        title: t(r.title, '[Job title]'),
+        company: t(r.company, '[Company]'),
+        start: r.start.trim(),
+        end: r.end.trim(),
+        bullets: bullets.length ? bullets : ['[What you did there]'],
+      };
+    }),
+    education: education.map((e) => ({ degree: t(e.degree, '[Qualification]'), school: t(e.school, '[School]'), year: e.year.trim() || undefined })),
+  };
+}
+
 export default function BuildForm() {
   const router = useRouter();
   const [step, setStep] = useState(0);
@@ -59,10 +95,12 @@ export default function BuildForm() {
     education.every((e) => e.degree.trim() && e.school.trim()),
   ];
 
-  async function submit() {
+  const html = useMemo(() => renderResumeBody(preview(about, roles, education, skills)), [about, roles, education, skills]);
+
+  async function submit(plain = false) {
     setBusy(true);
     setError(null);
-    const body: BuildAnswersInput = { ...about, roles, education, skills };
+    const body: BuildAnswersInput & { plain: boolean } = { ...about, roles, education, skills, plain };
     try {
       const res = await fetch('/api/profile/build', {
         method: 'POST',
@@ -79,6 +117,7 @@ export default function BuildForm() {
   }
 
   return (
+    <div className="build-split">
     <div className="stack card-gap">
       <p className="notice tnum">
         Step {step + 1} of {STEPS.length} · {STEPS[step]}
@@ -175,7 +214,17 @@ export default function BuildForm() {
             Next
           </button>
         ) : (
-          <button type="button" className="btn btn-primary" disabled={busy || !stepOk.every(Boolean)} onClick={submit}>
+          <>
+          <button
+            type="button"
+            className="btn"
+            disabled={busy || !stepOk.every(Boolean)}
+            onClick={() => submit(true)}
+            title="Saves the preview as it is, with no AI. You can edit and polish it next."
+          >
+            Use my words as they are
+          </button>
+          <button type="button" className="btn btn-primary" disabled={busy || !stepOk.every(Boolean)} onClick={() => submit()}>
             {busy ? (
               <>
                 Writing your résumé… about half a minute
@@ -185,8 +234,19 @@ export default function BuildForm() {
               'Write my résumé'
             )}
           </button>
+          </>
         )}
       </div>
+    </div>
+
+    <aside className="build-preview" aria-label="Live preview">
+      <p className="hint">Live preview. &ldquo;Write my résumé&rdquo; tidies your words into bullets; &ldquo;Use my words&rdquo; keeps them as shown.</p>
+      <div className="paper">
+        <style>{DOCUMENT_CSS}</style>
+        {/* renderResumeBody escapes every field */}
+        <div dangerouslySetInnerHTML={{ __html: html }} />
+      </div>
+    </aside>
     </div>
   );
 }

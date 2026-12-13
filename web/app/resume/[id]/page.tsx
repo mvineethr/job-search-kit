@@ -14,6 +14,7 @@ import { resumeParts } from '@/lib/generic-phrases';
 import TailoringAuditPanel from '@/components/TailoringAudit';
 import { readNote } from '@/lib/resume-edit';
 import { countMarkers } from '@/lib/metric-schema';
+import { resumeChecklist } from '@/lib/garage';
 
 export const dynamic = 'force-dynamic';
 
@@ -22,10 +23,10 @@ export default async function ResumePage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ filled?: string; left?: string; error?: string }>;
+  searchParams: Promise<{ filled?: string; left?: string; error?: string; add?: string }>;
 }) {
   const { id } = await params;
-  const { filled, left, error } = await searchParams;
+  const { filled, left, error, add } = await searchParams;
   const sid = await currentSid();
   if (!sid) return null;
 
@@ -93,7 +94,7 @@ export default async function ResumePage({
         <div id="printable">
           {resume ? (
             <div className="paper">
-              <EditableResume id={row.id} initial={resume} flags={audit?.unsupportedNumbers ?? []} />
+              <EditableResume id={row.id} initial={resume} flags={audit?.unsupportedNumbers ?? []} openAdd={add === '1'} />
             </div>
           ) : (
             <article className="paper resume-plain">
@@ -141,6 +142,8 @@ export default async function ResumePage({
             </div>
           )}
 
+          {resume && !isTailored && <Checklist items={resumeChecklist(resume)} />}
+
           {resume && <GenericPhrases parts={resumeParts(resume)} posting={posting} />}
 
           {!resume && (
@@ -168,5 +171,32 @@ export default async function ResumePage({
         </div>
       </main>
     </>
+  );
+}
+
+/** What a complete résumé has. Recomputed after every save, so ticks appear as you edit. */
+function Checklist({ items }: { items: { label: string; done: boolean }[] }) {
+  const done = items.filter((x) => x.done).length;
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2 className="tnum">
+          Checklist {done} of {items.length}
+        </h2>
+      </div>
+      <div className="card-body">
+        <div className="meter" role="progressbar" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
+          <span style={{ width: `${Math.round((done / items.length) * 100)}%` }} />
+        </div>
+        <ul className="checklist">
+          {items.map((x) => (
+            <li key={x.label} className={x.done ? 'done' : undefined}>
+              <span aria-hidden="true">{x.done ? '✓' : '○'}</span> {x.label}
+              <span className="sr-only">{x.done ? ' (done)' : ' (to do)'}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
   );
 }

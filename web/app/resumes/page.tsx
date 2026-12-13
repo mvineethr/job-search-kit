@@ -18,17 +18,48 @@ export default async function ResumesPage() {
   const jobs = (await q`
     SELECT id, company, role FROM jobs WHERE sid = ${sid} ORDER BY created_at DESC`) as unknown as JobRow[];
   const { masters, byJob } = groupResumes(resumes, jobs);
+  // The active master is the most recently updated one with sections (see CLAUDE.md).
+  const active = masters.find((m) => m.content);
 
   return (
     <>
       <PageBar crumbs={[{ label: 'Résumés' }]}>
-        <Link href="/review" className="btn btn-primary">Add a résumé</Link>
+        <Link href="/review" className="btn">Upload a résumé</Link>
       </PageBar>
       <div className="wrap resumes">
         <div className="page-head">
-          <h1>Résumés</h1>
-          <p className="sub">Your master is the one you edit. Tailored copies are made from it for one job each and never change it.</p>
+          <h1>Résumé garage</h1>
+          <p className="sub">Build one, add what you did since, and tune every line. Your master is the one you edit; tailored copies are made from it for one job each and never change it.</p>
         </div>
+
+        <section className="garage-tiles" aria-label="What do you want to do?">
+          <Link href="/start/build" className="card garage-tile">
+            <strong>Build from scratch</strong>
+            <span>Answer a few questions in your own words. Watch the résumé take shape as you type.</span>
+          </Link>
+          {active ? (
+            <Link href={`/resume/${active.id}?add=1`} className="card garage-tile">
+              <strong>Add new experience</strong>
+              <span>A new job, project or volunteer role. Describe it your way; we tidy it into bullets that say only what you wrote.</span>
+            </Link>
+          ) : (
+            <div className="card garage-tile garage-tile-off" aria-disabled="true">
+              <strong>Add new experience</strong>
+              <span>Build or upload a résumé first.</span>
+            </div>
+          )}
+          {active ? (
+            <Link href={`/resume/${active.id}`} className="card garage-tile">
+              <strong>Edit your résumé</strong>
+              <span>Click any line to change it, drag to reorder, get tips and better wording for each bullet, undo anything.</span>
+            </Link>
+          ) : (
+            <Link href="/review" className="card garage-tile">
+              <strong>Start from a résumé you have</strong>
+              <span>Paste or upload it. It is read into sections you can edit.</span>
+            </Link>
+          )}
+        </section>
 
         <section className="stack">
           <h2 className="section-title">Master <span className="count tnum">{masters.length}</span></h2>

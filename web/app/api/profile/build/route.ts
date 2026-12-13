@@ -8,7 +8,8 @@ import { completeText } from '@/lib/provider';
 import { extractJsonObject } from '@/lib/extract-json';
 import { ResumeSchema } from '@/lib/resume-schema';
 import { verifyTailoring } from '@/lib/verify-tailoring';
-import { BuildAnswersSchema, answersToText, stripUnsupportedClaims } from '@/lib/build-answers';
+import { BuildAnswersSchema, answersToResume, answersToText, stripUnsupportedClaims } from '@/lib/build-answers';
+import type { Resume } from '@/lib/resume-schema';
 import { upsertProfile } from '@/lib/profile';
 
 export const runtime = 'nodejs';
@@ -27,7 +28,10 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Sign in first.' }, { status: 401 });
   }
 
-  const parsed = BuildAnswersSchema.safeParse(await req.json().catch(() => null));
+  const body = await req.json().catch(() => null);
+  const parsed = BuildAnswersSchema.safeParse(body);
+  // "Use my words": no model, the answers go in as written.
+  const plain = body?.plain === true;
   if (!parsed.success) {
     return Response.json(
       { error: 'Add your name, and for each role a title, company and what you did there.' },
@@ -36,6 +40,26 @@ export async function POST(req: Request) {
   }
   const answers = parsed.data;
   const source = answersToText(answers);
+
+  async function save(content: Resume) {
+    await ensureSchema();
+    const id = randomUUID();
+    await sql()`
+      INSERT INTO resumes (id, sid, title, source_text, content)
+      VALUES (${id}, ${sid}, 'My résumé', ${source}, ${JSON.stringify(content)})`;
+    await upsertProfile(sid, answers.name);
+    after(() => refreshSearchProfile(sid)); // the search profile learns from this without asking anything
+    return Response.json({ id });
+  }
+
+  if (plain) {
+    try {
+      return await save(answersToResume(answers));
+    } catch (err) {
+      console.error('[profile/build] plain save failed', err);
+      return Response.json({ error: 'The résumé could not be saved this time. Your answers are still here — try again.' }, { status: 502 });
+    }
+  }
 
   try {
     const { text: reply } = await completeText({
@@ -52,14 +76,7 @@ export async function POST(req: Request) {
     const { cleaned: noSkills, audit } = verifyTailoring(built.data, null, source);
     const cleaned = stripUnsupportedClaims(noSkills, audit);
 
-    await ensureSchema();
-    const id = randomUUID();
-    await sql()`
-      INSERT INTO resumes (id, sid, title, source_text, content)
-      VALUES (${id}, ${sid}, 'My résumé', ${source}, ${JSON.stringify(cleaned)})`;
-    await upsertProfile(sid, answers.name);
-    after(() => refreshSearchProfile(sid)); // the search profile learns from this without asking anything
-    return Response.json({ id });
+    return await save(cleaned);
   } catch (err) {
     console.error('[profile/build] failed', err);
     return Response.json(

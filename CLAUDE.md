@@ -35,6 +35,8 @@ core/                    agent-agnostic prompts — THE source of truth
   cold-email.md          situation + recipient + résumé (+ job) → {subject,paragraphs,facts,gaps}; app writes the greeting
   linkedin-profile.md    LinkedIn text + résumé → {identity,audit,headline,about,experience,skills}
   search-profile.md      résumé + profile words → search terms {summary,roles,nearby_roles,fields,industries,seniority,skills}
+  bullet-rewrite.md      one bullet + its role → up to 3 rewordings (array); garage "Improve"
+  experience-add.md      new role + the person's words → {bullets,skills}; garage "Add experience"
 skills/ commands/        plugin; skills/resume-review/SKILL.md now points at core/
 web/
   app/                   routes (App Router); api/* are form-post or NDJSON endpoints
@@ -80,6 +82,7 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `apply.ts` / `notifications.ts` | apply step: `botSubmitChannel` (null: no permitted way for the app to submit, so every application waits for the person), `readGreenhouseForm`/`fetchForm` (form questions sorted into kit vs only-you; Lever/Ashby publish none), `wantedTitle`; `notify`, `unreadCount` (top-bar badge). `/notifications` lists them plus saved-but-not-applied jobs |
 | `search-profile.ts` / `starter-companies.ts` | AI-drafted, person-editable search terms: `verifySearchProfile` (fields/industries/levels from fixed lists, skills only if written on the résumé), `parseSearchProfileForm`, `wantedRoles` (typed roles + profile roles + nearby roles; filters Openings and the daily notifications), `buildSearchProfile` (fast tier; reads résumé, skill answers and LinkedIn text), `refreshSearchProfile` (run via `after()` when a master is added, skill answers or the profile are saved; skips hand-edited profiles). `STARTER_COMPANIES` (26 boards checked live 2026-11-11, tagged by industry) and `suggestCompanies` |
 | `resume-groups.ts` | `groupResumes`: masters, then tailored copies grouped under their job |
+| `garage.ts` | résumé garage helpers: `moveItem`/`moveRole`, `bulletTips` (code-only hints), `resumeChecklist`, `splitIntoBullets` ("Use my words", no model), `keepRewrites` (rewrites must pass `checkFix`), `keepNewBullets`/`keepNewSkills` (model bullets for a new role must pass `addsNothing` against the person's words; skills only if written there), `newRole` |
 | `components/AppNav.tsx` | the signed-in top bar: sections on the left, account menu on the right; on phones the sections move into the menu (client; uses `NAV`) |
 | `components/PageBar.tsx` | breadcrumb row plus action rail at the top of every signed-in page |
 
@@ -87,7 +90,7 @@ Public home: signed out, `/` renders `components/Landing.tsx` (hero, use cases, 
 
 Account pages: `/agree` (clickwrap), `/settings` (export, delete), `/privacy`, `/terms`, `/help` (last three public). API: `/api/consent`, `/api/consent/sync`, `/api/account/export`, `/api/account/delete`.
 
-Résumé editing: `/resume/[id]` renders `components/EditableResume.tsx` (fields are `EditableText`; `MarkedText` draws `[METRIC NEEDED]` and flags). Each change sends the whole résumé to `PUT /api/resumes/[id]` (JSON, not a form post). Masters' `source_text` is never touched; tailored copies get `audit.unsupportedNumbers` updated by `clearFlags`.
+Résumé garage: `/resumes` is the hub (Build from scratch → `/start/build`, which has a live preview and a no-AI "Use my words" save; Add new experience → `/resume/<active master>?add=1`; Edit). Résumé editing: `/resume/[id]` renders `components/EditableResume.tsx` (fields are `EditableText`; `MarkedText` draws `[METRIC NEEDED]` and flags; undo/redo with Ctrl+Z outside text boxes; drag ⠿ to reorder bullets within a role and whole roles; per-bullet coach with tips and AI rewrites from `/api/garage/rewrite`; Add experience panel calling `/api/garage/experience`, which saves nothing; masters show a checklist card). Each change sends the whole résumé to `PUT /api/resumes/[id]` (JSON, not a form post). Masters' `source_text` is never touched; tailored copies get `audit.unsupportedNumbers` updated by `clearFlags`.
 
 ## Data model (Neon)
 
@@ -215,7 +218,7 @@ pay, locations and match tips (#16).
 **Not built:** interview prep, cover-letter editing, outcome tracking, MCP server, browser
 extension, email notifications.
 
-**Known weaknesses:** restored bullets land at the end of their role; editing has no undo;
+**Known weaknesses:** restored bullets land at the end of their role; undo lives only for the open page;
 the ATS check uses one extractor (unpdf).
 
 ## Next

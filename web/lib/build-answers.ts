@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { METRIC_NEEDED, type Resume } from './resume-schema';
 import type { TailoringAudit } from './verify-tailoring';
+import { splitIntoBullets } from './garage';
 
 const text = z.string().trim();
 
@@ -87,4 +88,27 @@ export function stripUnsupportedClaims(resume: Resume, audit: TailoringAudit): R
   if (!experience.length) throw new Error('every role in the built résumé names an employer not in the answers');
 
   return { ...resume, summary: mark(resume.summary), experience };
+}
+
+/**
+ * The answers as a résumé with no model: each role's "what I did" split into bullets
+ * as written. Nothing is rephrased, so nothing needs checking. A role whose answer
+ * gives no usable bullet keeps the answer whole.
+ */
+export function answersToResume(a: BuildAnswers): Resume {
+  const opt = (v: string) => (v ? v : undefined);
+  return {
+    name: a.name,
+    ...(a.targetTitle ? { targetTitle: a.targetTitle } : {}),
+    contact: Object.fromEntries(
+      Object.entries({ location: opt(a.location), email: opt(a.email), phone: opt(a.phone), linkedin: opt(a.linkedin) }).filter(([, v]) => v),
+    ),
+    summary: '',
+    skills: a.skills.split(/[,;\n]/).map((s) => s.trim()).filter(Boolean),
+    experience: a.roles.map((r) => {
+      const bullets = splitIntoBullets(r.did);
+      return { title: r.title, company: r.company, start: r.start, end: r.end, bullets: bullets.length ? bullets : [r.did] };
+    }),
+    education: a.education.map((e) => ({ degree: e.degree, school: e.school, ...(e.year ? { year: e.year } : {}) })),
+  };
 }
