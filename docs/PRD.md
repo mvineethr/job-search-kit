@@ -14,8 +14,9 @@ account id (`sid`), including the job postings pulled for them.
 
 - **Résumés:** add or build one, get a review, tailor it to a job, export to PDF or Word.
 - **Fit score:** each job gets a score worked out in code from quotes found in the résumé.
-- **Profile:** career basics plus preferences (places, sponsorship, pay floor, dealbreakers).
-  Preferences filter jobs in code; they are never sent to the AI.
+- **Profile:** career basics plus preferences. Goals, interests, strengths, field, seniority
+  and target roles go to the AI. Sponsorship, pay floor, places and dealbreakers filter jobs
+  in code and are never sent to the AI.
 - **Tailoring:** skills rated "tried it" go on a labelled "Working knowledge" line. The
   résumé never claims a skill the person has not used.
 - **LinkedIn fixer and cold email** pages.
