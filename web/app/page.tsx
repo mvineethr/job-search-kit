@@ -3,7 +3,13 @@ import { redirect } from 'next/navigation';
 import { currentUser } from '@/lib/auth';
 import PageBar from '@/components/PageBar';
 import Landing from '@/components/Landing';
+import FitMeter from '@/components/FitMeter';
+import CountUp from '@/components/CountUp';
 import { ensureSchema, sql, type ResumeRow, type JobRow } from '@/lib/db';
+import { loadAnswers } from '@/lib/answers';
+import { readMatch, viewMatch, type MatchView } from '@/lib/match';
+import { ResumeSchema } from '@/lib/resume-schema';
+import { resumeChecklist } from '@/lib/garage';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +25,7 @@ export default async function Home() {
     SELECT id, title, content, parent_id, job_id, created_at, updated_at, source_text
     FROM resumes WHERE sid = ${sid} ORDER BY updated_at DESC`) as unknown as ResumeRow[];
   const jobs = (await q`
-    SELECT id, company, role, description, analysis, created_at
+    SELECT id, company, role, description, analysis, match, created_at
     FROM jobs WHERE sid = ${sid} ORDER BY created_at DESC`) as unknown as JobRow[];
 
   // Nothing to show without a résumé, so new accounts start with onboarding.
@@ -27,20 +33,98 @@ export default async function Home() {
 
   const hasResume = resumes.length > 0;
 
+  // Dashboard tiles: all computed here from the person's own rows.
+  const [[fresh], [waiting], answers] = await Promise.all([
+    q`SELECT count(*)::int AS n FROM postings WHERE sid = ${sid} AND first_seen > now() - interval '1 day'`,
+    q`SELECT count(*)::int AS n FROM jobs j JOIN postings p ON p.job_id = j.id AND p.sid = ${sid}
+      WHERE j.sid = ${sid} AND j.applied_at IS NULL`,
+    loadAnswers(sid),
+  ]) as [{ n: number }[], { n: number }[], Awaited<ReturnType<typeof loadAnswers>>];
+  let best: { job: JobRow; view: MatchView } | null = null;
+  for (const job of jobs) {
+    const match = readMatch(job.match);
+    const view = match && viewMatch(match, answers);
+    if (view?.score != null && (!best || view.score > (best.view.score ?? 0))) best = { job, view };
+  }
+  const master = resumes.find((r) => !r.parent_id);
+  const parsed = master ? ResumeSchema.safeParse(master.content) : null;
+  const checklist = parsed?.success ? resumeChecklist(parsed.data) : null;
+  const done = checklist?.filter((c) => c.done).length ?? 0;
+
   return (
     <>
       <PageBar crumbs={[{ label: 'Home' }]} />
       <div className="wrap">
         <div className="page-head">
-          <h1>Fix your résumé against the jobs you actually want</h1>
+          <h1>Your job search</h1>
           <p className="sub">
             Diagnose before rewriting, anchor everything to real job descriptions, and never
             invent a number. Where a metric is missing it says so rather than making one up.
           </p>
-          <p className="sub tnum">
-            {resumes.length} {resumes.length === 1 ? 'résumé' : 'résumés'} · {jobs.length}{' '}
-            {jobs.length === 1 ? 'job' : 'jobs'}
-          </p>
+        </div>
+
+        <div className="bento sec">
+          <section className="card bento-tile bento-fit" aria-label="Best fit">
+            {best ? (
+              <>
+                <FitMeter view={best.view} large />
+                <div className="bento-fit-text">
+                  <span className="bento-label">Your best fit so far</span>
+                  <Link href={`/jobs/${best.job.id}`} className="bento-title">
+                    {best.job.role}
+                  </Link>
+                  <span className="bento-meta">{best.job.company}</span>
+                </div>
+              </>
+            ) : (
+              <div className="bento-fit-text">
+                <span className="bento-label">Fit score</span>
+                <p>Add a job posting to see how well your résumé shows what it asks for.</p>
+                <Link href="/jobs" className="btn btn-sm btn-primary">
+                  Add a job
+                </Link>
+              </div>
+            )}
+          </section>
+
+          <Link href="/jobs/openings" className="card bento-tile bento-stat">
+            <span className="bento-label">New openings today</span>
+            <strong className="bento-num">
+              <CountUp to={fresh?.n ?? 0} />
+            </strong>
+            <span className="bento-meta">At companies you follow</span>
+          </Link>
+
+          <Link href="/notifications" className="card bento-tile bento-stat">
+            <span className="bento-label">Waiting for you to apply</span>
+            <strong className="bento-num">
+              <CountUp to={waiting?.n ?? 0} />
+            </strong>
+            <span className="bento-meta">Saved jobs not yet applied to</span>
+          </Link>
+
+          {checklist && master && (
+            <Link href={`/resume/${master.id}`} className="card bento-tile bento-check">
+              <span className="bento-row">
+                <span className="bento-label">Résumé checklist</span>
+                <strong className="tnum">
+                  {done} of {checklist.length} done
+                </strong>
+              </span>
+              <span className="bento-bar" aria-hidden="true">
+                <span style={{ width: `${Math.round((100 * done) / checklist.length)}%` }} />
+              </span>
+              <span className="bento-todo">
+                {checklist
+                  .filter((c) => !c.done)
+                  .slice(0, 2)
+                  .map((c) => (
+                    <span key={c.label}>To do: {c.label}</span>
+                  ))}
+                {done === checklist.length && <span>All done</span>}
+              </span>
+            </Link>
+          )}
         </div>
 
         <div className="sec">

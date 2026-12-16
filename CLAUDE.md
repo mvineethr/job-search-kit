@@ -88,6 +88,7 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `resume-groups.ts` | `groupResumes`: masters, then tailored copies grouped under their job; `folderName` ("<master title>_<company>", the owner's naming) and `folderHref` for job folders at `/resumes/job/[jobId]` (tailored copies + cover letters; a tailored résumé's breadcrumb goes through its folder) |
 | `resume-addition.ts` | résumé page "Add something else" box: `additionMessage`, `keepAddition` (bullets must name a real role and pass `addsNothing` against the person's words + that role's title/company; skills/certifications only if written in their words and not already listed; new `entries` need a title/org written by the person, bullets checked against the words from their title to the next entry's, dates only with numbers they wrote, section from `EXTRA_SECTIONS`), `applyAddition`, `requestEdit`/`EDIT_EVENT` (side panel → editor; an unchanged return is a read). `/api/garage/addition` saves nothing |
 | `garage.ts` | résumé garage helpers: `moveItem`/`moveRole`, `bulletTips` (code-only hints), `resumeChecklist`, `splitIntoBullets` ("Use my words", no model), `keepRewrites` (rewrites must pass `checkFix`), `keepNewBullets`/`keepNewSkills` (model bullets for a new role must pass `addsNothing` against the person's words; skills only if written there), `newRole` |
+| `toast.ts` / `command-search.ts` | `Toaster` pop-ups: redirects add `?done=<key>` (`withDone`; only keys in `DONE` show text), new-notification count per tab, `toast()` from client code. Ctrl K palette (`CommandPalette` in `AppNav`): `commands()` filters pages + the person's jobs/résumés from `GET /api/search` |
 | `components/AppNav.tsx` | the signed-in top bar: sections on the left, account menu on the right; on phones the sections move into the menu (client; uses `NAV`) |
 | `components/PageBar.tsx` | breadcrumb row plus action rail at the top of every signed-in page |
 
@@ -155,7 +156,7 @@ reset links come from the Reset link button on `/admin`).
 
 ```bash
 cd web && npm install && npm run dev      # needs web/.env.local
-cd web && npm test                         # Vitest, 407 tests
+cd web && npm test                         # Vitest, 413 tests
 cd web && npm run build                    # prebuild copies ../core first
 cd web && npm run eval -- --label <name> --dry-run   # prompt test set (needs .env.local); drop --dry-run to spend
 ```

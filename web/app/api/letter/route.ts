@@ -7,6 +7,7 @@ import { extractJsonObject } from '@/lib/extract-json';
 import { LetterSchema } from '@/lib/letter-schema';
 import { letterMessage } from '@/lib/messages';
 import { backWithError, redirectTo } from '@/lib/redirect';
+import { withDone } from '@/lib/toast';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -90,5 +91,5 @@ export async function POST(req: Request) {
     INSERT INTO letters (id, sid, kind, job_id, resume_id, content)
     VALUES (${id}, ${sid}, 'cover', ${job.id}, ${resume.id}, ${JSON.stringify(parsed.data)})`;
 
-  return redirectTo(req, `/letter/${id}`);
+  return redirectTo(req, withDone(`/letter/${id}`, 'letter'));
 }

@@ -275,7 +275,7 @@ export default async function OpeningsPage({
 
             <ul className="stack">
               {shown.slice(0, SHOWN).map((p) => (
-                <li key={p.id} className="card job-row">
+                <li key={p.id} className="card job-row opening-card">
                   <div className="job-row-head">
                     <div className="job-row-main">
                       <Link href={`/jobs/openings/${p.id}`} className="job-row-title">
@@ -284,12 +284,18 @@ export default async function OpeningsPage({
                       <span className="job-row-company">
                         {byCompany.get(p.company_id)?.name}
                         {p.location && ` · ${p.location}`}
-                        {p.pay && ` · ${p.pay}`}
                         {p.posted_at && ` · posted ${day(p.posted_at)}`}
-                        {p.skill_hits > 0 && ` · mentions ${p.skill_hits} of your skills`}
+                      </span>
+                      <span className="job-row-tags">
+                        {p.fresh && !p.job_id && <span className="tag tag-accent">New</span>}
+                        {p.skill_hits > 0 && (
+                          <span className="tag tag-ok tnum">
+                            Mentions {p.skill_hits} of your skills
+                          </span>
+                        )}
+                        <span className="tag">{p.pay ? `${p.pay} (from the posting)` : 'Pay not listed'}</span>
                       </span>
                     </div>
-                    {p.fresh && !p.job_id && <span className="tag">New</span>}
                     {p.job_id ? (
                       <Link href={`/jobs/${p.job_id}`} className="btn btn-sm">
                         Saved: open job
