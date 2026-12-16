@@ -62,6 +62,7 @@ function texts(r: Resume): string[] {
     ...r.experience.flatMap((x) => [x.title, x.company, x.location ?? '', x.start, x.end, ...x.bullets]),
     ...r.education.flatMap((e) => [e.degree, e.school, e.year ?? '']),
     ...(r.certifications ?? []),
+    ...(r.extras ?? []).flatMap((x) => [x.title, x.org ?? '', x.start, x.end, ...x.bullets]),
   ].filter(Boolean);
 }
 

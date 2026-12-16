@@ -30,6 +30,23 @@ const RoleSchema = z.object({
   bullets: z.array(z.string().min(1)).min(1),
 });
 
+/**
+ * Sections beyond Experience, for projects, capstones, volunteering and campus work. The
+ * headings come from this fixed list (core/ats-rules.md); the schema itself accepts any
+ * heading so a model's odd spelling can't fail a whole parse, and code that adds entries
+ * checks the list.
+ */
+export const EXTRA_SECTIONS = ['Projects', 'Volunteer Experience', 'Campus Involvement', 'Additional Experience'] as const;
+
+const EntrySchema = z.object({
+  section: z.string().min(1),
+  title: z.string().min(1), // "Airport Case Study (DFW)", "Indian Student Association"
+  org: z.string().optional(), // "Capstone project", "University of North Texas"
+  start: z.string().default(''),
+  end: z.string().default(''),
+  bullets: z.array(z.string().min(1)).min(1),
+});
+
 const EducationSchema = z.object({
   degree: z.string().min(1),
   school: z.string().min(1),
@@ -52,7 +69,21 @@ export const ResumeSchema = z.object({
   experience: z.array(RoleSchema).min(1),
   education: z.array(EducationSchema).default([]),
   certifications: z.array(z.string().min(1)).optional(),
+  /** Projects, volunteering, campus involvement: shown after Experience, grouped by `section`. */
+  extras: z.array(EntrySchema).optional(),
 });
 
 export type Resume = z.infer<typeof ResumeSchema>;
 export type Role = z.infer<typeof RoleSchema>;
+export type Entry = z.infer<typeof EntrySchema>;
+
+/** Extra entries grouped by section, in the order each section first appears. */
+export function extraGroups<T extends { section: string }>(extras: T[] | undefined): { section: string; items: { entry: T; index: number }[] }[] {
+  const groups: { section: string; items: { entry: T; index: number }[] }[] = [];
+  (extras ?? []).forEach((entry, index) => {
+    let g = groups.find((x) => x.section === entry.section);
+    if (!g) groups.push((g = { section: entry.section, items: [] }));
+    g.items.push({ entry, index });
+  });
+  return groups;
+}

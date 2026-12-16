@@ -499,6 +499,8 @@ a.folder-tile:hover{box-shadow:var(--shadow-md)}
 .garage-preview li{display:flex; gap:var(--s-1); align-items:flex-start}
 .garage-skills{border:0; padding:0; margin:var(--s-2) 0; display:flex; flex-wrap:wrap; gap:var(--s-2)}
 .chip{display:inline-flex; align-items:center; gap:var(--s-1); font-size:var(--text-sm); padding:var(--s-1) var(--s-2); border:1px solid var(--border); border-radius:999px}
+.addition-entry{align-items:flex-start; border-radius:var(--r-md); padding:var(--s-2) var(--s-3)}
+.addition-entry ul{margin:var(--s-1) 0 0; padding-left:var(--s-4)}
 
 .meter{height:8px; background:var(--bg-subtle); border-radius:999px; overflow:hidden}
 .meter span{display:block; height:100%; background:var(--accent); transition:width .3s ease}

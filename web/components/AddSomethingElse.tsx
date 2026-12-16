@@ -72,8 +72,9 @@ export default function AddSomethingElse({ id }: { id: string }) {
       bullets: found.bullets.filter((_, i) => !off.has(`b${i}`)),
       skills: found.skills.filter((_, i) => !off.has(`s${i}`)),
       certifications: found.certifications.filter((_, i) => !off.has(`c${i}`)),
+      entries: found.entries.filter((_, i) => !off.has(`e${i}`)),
     };
-    const n = pick.bullets.length + pick.skills.length + pick.certifications.length;
+    const n = pick.bullets.length + pick.skills.length + pick.certifications.length + pick.entries.length;
     if (n === 0) return;
     // Roles may have been reordered or removed since; place each bullet by identity, not position.
     const place = (r: Resume) => ({
@@ -91,7 +92,7 @@ export default function AddSomethingElse({ id }: { id: string }) {
     setAdded(`Added ${n} ${n === 1 ? 'item' : 'items'}. Press Ctrl+Z to undo.`);
   }
 
-  const count = found ? found.bullets.length + found.skills.length + found.certifications.length : 0;
+  const count = found ? found.bullets.length + found.entries.length + found.skills.length + found.certifications.length : 0;
 
   return (
     <div className="card">
@@ -108,7 +109,7 @@ export default function AddSomethingElse({ id }: { id: string }) {
               maxLength={MAX_ADDITION_CHARS}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="At Meridian I also set up on-call runbooks for the payments team. I passed the AWS Solutions Architect exam last year."
+              placeholder="A project, capstone, volunteer or campus role, something more you did at a job, a skill or a certification. Paste bullets if you have them."
             />
             <span className="hint">We work out where each thing goes and show it to you first. Nothing is added that you did not write.</span>
           </div>
@@ -141,6 +142,27 @@ export default function AddSomethingElse({ id }: { id: string }) {
                     <input type="checkbox" checked={!off.has(`b${i}`)} onChange={(e) => toggle(`b${i}`, e.target.checked)} />
                     <span>
                       {b.text} <span className="hint">({roles[b.role]})</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {found.entries.length > 0 && (
+              <fieldset className="stack">
+                <legend className="hint">New entries</legend>
+                {found.entries.map((e, i) => (
+                  <label key={`e${i}`} className="chip addition-entry">
+                    <input type="checkbox" checked={!off.has(`e${i}`)} onChange={(ev) => toggle(`e${i}`, ev.target.checked)} />
+                    <span className="stack">
+                      <span>
+                        <strong>{e.title}</strong>
+                        {e.org ? ` · ${e.org}` : ''} <span className="hint">({e.section}{e.start || e.end ? `, ${[e.start, e.end].filter(Boolean).join(' – ')}` : ''})</span>
+                      </span>
+                      <ul>
+                        {e.bullets.map((b) => (
+                          <li key={b}>{b}</li>
+                        ))}
+                      </ul>
                     </span>
                   </label>
                 ))}

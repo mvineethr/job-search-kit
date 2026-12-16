@@ -1,4 +1,4 @@
-import { METRIC_NEEDED, type Resume, type Role } from './resume-schema';
+import { METRIC_NEEDED, extraGroups, type Resume, type Role } from './resume-schema';
 import { DOCUMENT_CSS } from '../styles/document';
 
 export function escapeHtml(s: string): string {
@@ -29,11 +29,11 @@ function renderRole(role: Role): string {
       <span class="role-title">${text(role.title)}</span>
       <span class="role-meta">${text(dateRange(role.start, role.end))}</span>
     </div>
-    <div class="role-line">
+${role.company || loc ? `    <div class="role-line">
       <span class="company">${text(role.company)}</span>
       <span class="role-meta">${loc}</span>
     </div>
-    <ul>
+` : ''}    <ul>
 ${role.bullets.map((b) => `      <li>${text(b)}</li>`).join('\n')}
     </ul>
   </div>`;
@@ -86,6 +86,9 @@ ${resume.certifications.map((x) => `    <li>${text(x)}</li>`).join('\n')}
 ${resume.summary.trim() ? `  <h2>Summary</h2>\n  <p>${text(resume.summary)}</p>\n` : ''}${skills}
   <h2>Experience</h2>
 ${resume.experience.map(renderRole).join('\n')}
+${extraGroups(resume.extras)
+  .map((g) => `\n  <h2>${text(g.section)}</h2>\n${g.items.map(({ entry: e }) => renderRole({ ...e, company: e.org ?? '' })).join('\n')}`)
+  .join('')}
 ${education}${certs}
 </div>`;
 }

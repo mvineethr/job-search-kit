@@ -54,3 +54,14 @@ describe('resumeDocx', () => {
     expect(xml).toContain('>Experience<');
   });
 });
+
+describe('resumeDocx extra sections', () => {
+  it('writes each section heading and its bullets', () => {
+    const xml = resumeDocumentXml({
+      ...resume,
+      extras: [{ section: 'Volunteer Experience', title: 'Food bank', start: '', end: '', bullets: ['Sorted donations'] }],
+    });
+    expect(xml).toContain('>Volunteer Experience<');
+    expect(xml).toContain('Sorted donations');
+  });
+});

@@ -30,7 +30,17 @@ A single fenced `json` block and nothing else — no preamble, no commentary aft
     }
   ],
   "education": [{ "degree": "string", "school": "string", "year": "string, optional" }],
-  "certifications": ["string"]
+  "certifications": ["string"],
+  "extras": [
+    {
+      "section": "Projects | Volunteer Experience | Campus Involvement | Additional Experience",
+      "title": "string",
+      "org": "string, optional",
+      "start": "Mon YYYY",
+      "end": "Mon YYYY or Present",
+      "bullets": ["string"]
+    }
+  ]
 }
 ```
 
@@ -47,6 +57,9 @@ A single fenced `json` block and nothing else — no preamble, no commentary aft
   year is given, use the year alone. Use `Present` for current roles. Normalising the
   *format* is allowed; inventing a month that is not stated is not.
 - **Experience stays in the order given**, which is usually reverse-chronological.
+- **Projects, capstones, volunteering, campus clubs and similar sections** go in `extras`, not
+  `experience`, with the closest `section` from the list (a capstone or academic project is
+  `Projects`; a student club is `Campus Involvement`). Keep their order.
 - **Skills:** if they are written as prose or grouped by category, flatten them into a plain
   list of individual skills.
 - Every role needs at least one bullet. If a role genuinely has no bullets, use a single
