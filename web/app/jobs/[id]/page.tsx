@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { folderHref } from '@/lib/resume-groups';
 import { notFound } from 'next/navigation';
 import { currentSid } from '@/lib/auth';
 import { ensureSchema, sql, type JobRow, type ResumeRow, type LetterRow } from '@/lib/db';
@@ -263,9 +264,14 @@ export default async function JobPage({
         )}
 
         {tailored ? (
-          <Link href={`/resume/${tailored.id}`} className="btn btn-sm">
-            Tailored résumé
-          </Link>
+          <>
+            <Link href={`/resume/${tailored.id}`} className="btn btn-sm">
+              Tailored résumé
+            </Link>
+            <Link href={folderHref(job.id)} className="btn btn-sm">
+              Résumé folder
+            </Link>
+          </>
         ) : master ? (
           <GenerateButton
             action="/api/tailor"

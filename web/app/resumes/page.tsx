@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { currentSid } from '@/lib/auth';
 import { ensureSchema, sql, type JobRow, type ResumeRow } from '@/lib/db';
-import { groupResumes } from '@/lib/resume-groups';
+import { folderHref, folderName, groupResumes } from '@/lib/resume-groups';
 import PageBar from '@/components/PageBar';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +20,7 @@ export default async function ResumesPage() {
   const { masters, byJob } = groupResumes(resumes, jobs);
   // The active master is the most recently updated one with sections (see CLAUDE.md).
   const active = masters.find((m) => m.content);
+  const titleOf = new Map(masters.map((m) => [m.id, m.title]));
 
   return (
     <>
@@ -78,20 +79,29 @@ export default async function ResumesPage() {
 
         {byJob.length > 0 && (
           <section className="stack">
-            <h2 className="section-title">Tailored copies</h2>
-            {byJob.map((g) => (
-              <div key={g.job?.id ?? 'none'} className="stack resumes-group">
-                <p className="entry-meta">
-                  {g.job ? <Link href={`/jobs/${g.job.id}`}>{g.job.role} · {g.job.company}</Link> : 'Job deleted'}
-                </p>
-                {g.copies.map((c) => (
-                  <Link key={c.id} href={`/resume/${c.id}`} className="card entry-row">
-                    <span className="tag">Tailored</span>
-                    <strong>{c.title}</strong>
+            <h2 className="section-title">
+              Job folders <span className="count tnum">{byJob.filter((g) => g.job).length}</span>
+            </h2>
+            <p className="hint">Each job you tailor for gets a folder with its résumés and cover letter. Open one to edit.</p>
+            <div className="folder-grid">
+              {byJob.map((g) =>
+                g.job ? (
+                  <Link key={g.job.id} href={folderHref(g.job.id)} className="card folder-tile">
+                    <strong>{folderName(titleOf.get(g.copies[0].parent_id ?? ''), g.job.company)}</strong>
+                    <span className="entry-meta">
+                      {g.job.role} · {g.copies.length} {g.copies.length === 1 ? 'résumé' : 'résumés'}
+                    </span>
                   </Link>
-                ))}
-              </div>
-            ))}
+                ) : (
+                  g.copies.map((c) => (
+                    <Link key={c.id} href={`/resume/${c.id}`} className="card folder-tile">
+                      <strong>{c.title}</strong>
+                      <span className="entry-meta">Job deleted</span>
+                    </Link>
+                  ))
+                ),
+              )}
+            </div>
           </section>
         )}
       </div>

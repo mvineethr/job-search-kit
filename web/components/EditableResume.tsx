@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import type { Resume, Role } from '@/lib/resume-schema';
 import { moveBullet } from '@/lib/resume-edit';
 import { APPLY_EVENT, applyFixes, type ApplyRequest } from '@/lib/review-fixes';
+import { EDIT_EVENT, type EditRequest } from '@/lib/resume-addition';
 import { DOCUMENT_CSS } from '@/styles/document';
 import { bulletTips, moveRole, newRole, splitIntoBullets } from '@/lib/garage';
 import EditableText from './EditableText';
@@ -445,6 +446,18 @@ export default function EditableResume({
     }
     window.addEventListener(APPLY_EVENT, onApply);
     return () => window.removeEventListener(APPLY_EVENT, onApply);
+  });
+
+  // Additions from the "Add something else" panel: same state, undo and save queue.
+  useEffect(() => {
+    function onEdit(e: Event) {
+      const { edit, done } = (e as CustomEvent<EditRequest>).detail;
+      const next = edit(resume);
+      if (next !== resume) change(next); // an unchanged résumé is a read, not an edit
+      done();
+    }
+    window.addEventListener(EDIT_EVENT, onEdit);
+    return () => window.removeEventListener(EDIT_EVENT, onEdit);
   });
 
   const setRole = (i: number, patch: Partial<Role>) =>

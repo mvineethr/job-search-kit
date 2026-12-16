@@ -17,3 +17,15 @@ export function groupResumes<TR extends R, TJ extends J>(resumes: TR[], jobs: TJ
   if (orphans.length) byJob.push({ job: null, copies: orphans });
   return { masters, byJob };
 }
+
+/**
+ * A job's résumé folder, named "<master résumé>_<company>" (the owner's naming). Spaces
+ * inside each part stay; only runs of whitespace and stray underscores at the join are tidied.
+ */
+export function folderName(masterTitle: string | null | undefined, company: string): string {
+  const part = (s: string) => s.replace(/\s+/g, ' ').trim().replace(/^_+|_+$/g, '');
+  return `${part(masterTitle ?? '') || 'Résumé'}_${part(company) || 'Job'}`;
+}
+
+/** Path of a job's résumé folder. */
+export const folderHref = (jobId: string) => `/resumes/job/${jobId}`;

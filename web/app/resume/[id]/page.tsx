@@ -5,6 +5,7 @@ import { ensureSchema, sql, type ResumeRow } from '@/lib/db';
 import { ResumeSchema } from '@/lib/resume-schema';
 import EditableResume from '@/components/EditableResume';
 import AssistantPanel from '@/components/AssistantPanel';
+import AddSomethingElse from '@/components/AddSomethingElse';
 import PrintButton from '@/components/PrintButton';
 import ConfirmButton from '@/components/ConfirmButton';
 import PageBar from '@/components/PageBar';
@@ -15,6 +16,7 @@ import TailoringAuditPanel from '@/components/TailoringAudit';
 import { readNote } from '@/lib/resume-edit';
 import { countMarkers } from '@/lib/metric-schema';
 import { resumeChecklist } from '@/lib/garage';
+import { folderHref, folderName } from '@/lib/resume-groups';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,11 +47,18 @@ export default async function ResumePage({
   const { note, audit } = isTailored ? readNote(row.source_text) : { note: '', audit: null };
 
   // A tailored copy is checked against its posting, so the posting's own words are not flagged.
-  const posting = row.job_id
-    ? ((await sql()`SELECT description FROM jobs WHERE id = ${row.job_id} AND sid = ${sid}`) as unknown as {
+  const job = row.job_id
+    ? ((await sql()`SELECT description, company FROM jobs WHERE id = ${row.job_id} AND sid = ${sid}`) as unknown as {
         description: string;
-      }[])[0]?.description
+        company: string;
+      }[])[0]
     : undefined;
+  const posting = job?.description;
+  // A tailored copy lives in its job's folder, "<master>_<company>".
+  const masterTitle = isTailored
+    ? ((await sql()`SELECT title FROM resumes WHERE id = ${row.parent_id} AND sid = ${sid}`) as unknown as { title: string }[])[0]?.title
+    : undefined;
+  const folder = row.job_id && job ? { href: folderHref(row.job_id), label: folderName(masterTitle, job.company) } : null;
 
   // For the review panel: the structured version reads better than raw text. Empty
   // fields are dropped, or the review critiques "an empty array" the reader never sees.
@@ -62,7 +71,7 @@ export default async function ResumePage({
       <PageBar
         crumbs={
           isTailored
-            ? [{ href: '/resumes', label: 'Résumés' }, { href: `/resume/${row.parent_id}`, label: 'Master' }, { label: row.title }]
+            ? [{ href: '/resumes', label: 'Résumés' }, folder ?? { href: `/resume/${row.parent_id}`, label: 'Master' }, { label: row.title }]
             : [{ href: '/resumes', label: 'Résumés' }, { label: row.title }]
         }
       >
@@ -143,6 +152,8 @@ export default async function ResumePage({
           )}
 
           {resume && !isTailored && <Checklist items={resumeChecklist(resume)} />}
+
+          {resume && <AddSomethingElse id={row.id} />}
 
           {resume && <GenericPhrases parts={resumeParts(resume)} posting={posting} />}
 
