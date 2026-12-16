@@ -10,6 +10,7 @@ Updated 2026-12-13. Detailed history is in `CLAUDE.md` and `HANDOVER.md`.
 - PR #15: apply queue and notifications
 - PR #16: starter companies, search profile, pay, locations and match tips
 - Résumé garage: hub page, live-preview builder with a no-AI option, add experience, drag to reorder, undo, bullet tips and checked AI rewrites, checklist
+- Résumé page "Add something else" box (AI places the person's words as bullets/skills/certifications, checked; nothing saved until picked) and per-job résumé folders named "<résumé>_<company>" at /resumes/job/[id]
 
 ## Next (waiting on the owner)
 

@@ -25,3 +25,19 @@ describe('groupResumes', () => {
     expect(groupResumes([], [])).toEqual({ masters: [], byJob: [] });
   });
 });
+
+import { folderName, folderHref } from '@/lib/resume-groups';
+
+describe('folderName', () => {
+  it('joins the master title and company with an underscore', () => {
+    expect(folderName('My résumé', 'Stripe')).toBe('My résumé_Stripe');
+    expect(folderName('  Priya   CV ', ' Acme  Corp ')).toBe('Priya CV_Acme Corp');
+  });
+  it('falls back when a part is missing', () => {
+    expect(folderName(undefined, 'Stripe')).toBe('Résumé_Stripe');
+    expect(folderName('CV_', '')).toBe('CV_Job');
+  });
+  it('builds the folder path', () => {
+    expect(folderHref('j1')).toBe('/resumes/job/j1');
+  });
+});

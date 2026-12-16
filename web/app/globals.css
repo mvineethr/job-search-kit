@@ -471,6 +471,10 @@ form[role="search"] input[type="search"]:focus-visible{outline:2px solid var(--a
 a.garage-tile:hover{box-shadow:var(--shadow-md); transform:translateY(-2px)}
 .garage-tile-off{border-top-color:var(--border); opacity:.7}
 @media (max-width:767px){.garage-tiles{grid-template-columns:1fr}}
+.folder-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:var(--s-3)}
+.folder-tile{display:flex; flex-direction:column; gap:var(--s-1); padding:var(--s-4); color:inherit; text-decoration:none; border-left:3px solid var(--accent); min-width:0}
+.folder-tile strong{overflow-wrap:anywhere}
+a.folder-tile:hover{box-shadow:var(--shadow-md)}
 
 .edit-toolbar{display:flex; align-items:center; gap:var(--s-2); padding:var(--s-2) var(--s-4); border-bottom:1px solid var(--border); background:var(--bg-subtle)}
 .edit-toolbar .edit-ctl{margin-left:0; padding:var(--s-1) var(--s-2)}

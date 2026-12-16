@@ -38,6 +38,7 @@ core/                    agent-agnostic prompts — THE source of truth
   bullet-rewrite.md      one bullet + its role → up to 3 rewordings (array); garage "Improve"
   experience-add.md      new role + the person's words → {bullets,skills}; garage "Add experience"
   match-chat.md          open requirements + the person's words → {answers:[{id,level,detail}]}; job page "Tell us more"
+  resume-addition.md     résumé roles/skills + the person's words → {bullets:[{role,text}],skills,certifications,unplaced}; résumé page "Add something else"
 skills/ commands/        plugin; skills/resume-review/SKILL.md now points at core/
 web/
   app/                   routes (App Router); api/* are form-post or NDJSON endpoints
@@ -84,7 +85,8 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `search-profile.ts` / `starter-companies.ts` | AI-drafted, person-editable search terms: `verifySearchProfile` (fields/industries/levels from fixed lists, skills only if written on the résumé), `parseSearchProfileForm`, `wantedRoles` (typed roles + profile roles + nearby roles; filters Openings and the daily notifications), `buildSearchProfile` (fast tier; reads résumé, skill answers and LinkedIn text), `refreshSearchProfile` (run via `after()` when a master is added, skill answers or the profile are saved; skips hand-edited profiles). `STARTER_COMPANIES` (26 boards checked live 2026-11-11, tagged by industry) and `suggestCompanies` |
 | `auto-tailor.ts` / `tailor.ts` / `save-posting.ts` | opt-in daily auto-tailoring (`profiles.auto_tailor`, toggle on Openings): `/api/cron/tailor` (13:00 UTC, after the pool) fit-checks new postings whose title fits `wantedRoles`, saves and tailors only strong fits (`isStrongFit`: score ≥ `AUTO_TAILOR_MIN_SCORE` 75, no hard warning), at most `AUTO_TAILOR_PER_DAY` (3, 0 = off) checks per person and `AUTO_TAILOR_PER_RUN` (10) per run; each posting checked once (`auto_tailor_runs`). `tailorJob` is shared with `/api/tailor`; `jobFromPosting` with saving a posting. `isOutOfCredit` (`provider.ts`) spots Moonshot's `exceeded_current_quota_error`: no fallback, the run stops, admins get one notification a day |
 | `match-chat.ts` | job page "Tell us more" chat: `openForChat` (unmet skill/experience requirements, must-haves first), `chatMessage` (open requirements + the person's words only), `keepChatAnswers` (open ids only, never `deep`, a detail adding a number/name falls back to the person's words). `/api/jobs/[id]/tell` saves nothing; the person confirms levels and saves through `/api/answers` |
-| `resume-groups.ts` | `groupResumes`: masters, then tailored copies grouped under their job |
+| `resume-groups.ts` | `groupResumes`: masters, then tailored copies grouped under their job; `folderName` ("<master title>_<company>", the owner's naming) and `folderHref` for job folders at `/resumes/job/[jobId]` (tailored copies + cover letters; a tailored résumé's breadcrumb goes through its folder) |
+| `resume-addition.ts` | résumé page "Add something else" box: `additionMessage`, `keepAddition` (bullets must name a real role and pass `addsNothing` against the person's words + that role's title/company; skills/certifications only if written in their words and not already listed), `applyAddition`, `requestEdit`/`EDIT_EVENT` (side panel → editor; an unchanged return is a read). `/api/garage/addition` saves nothing |
 | `garage.ts` | résumé garage helpers: `moveItem`/`moveRole`, `bulletTips` (code-only hints), `resumeChecklist`, `splitIntoBullets` ("Use my words", no model), `keepRewrites` (rewrites must pass `checkFix`), `keepNewBullets`/`keepNewSkills` (model bullets for a new role must pass `addsNothing` against the person's words; skills only if written there), `newRole` |
 | `components/AppNav.tsx` | the signed-in top bar: sections on the left, account menu on the right; on phones the sections move into the menu (client; uses `NAV`) |
 | `components/PageBar.tsx` | breadcrumb row plus action rail at the top of every signed-in page |
@@ -153,7 +155,7 @@ reset links come from the Reset link button on `/admin`).
 
 ```bash
 cd web && npm install && npm run dev      # needs web/.env.local
-cd web && npm test                         # Vitest, 267 tests
+cd web && npm test                         # Vitest, 401 tests
 cd web && npm run build                    # prebuild copies ../core first
 cd web && npm run eval -- --label <name> --dry-run   # prompt test set (needs .env.local); drop --dry-run to spend
 ```
