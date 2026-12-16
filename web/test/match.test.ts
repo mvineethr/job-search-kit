@@ -92,6 +92,7 @@ describe('viewMatch', () => {
     expect(v.score).toBe(Math.round((100 * 4.5) / 7));
     expect(v.mustMet).toBe(1);
     expect(v.mustTotal).toBe(2);
+    expect([v.niceMet, v.niceTotal]).toEqual([0, 1]);
     expect(v.checkYourself.map((r) => r.id)).toEqual(['d']);
   });
 

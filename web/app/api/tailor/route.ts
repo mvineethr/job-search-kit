@@ -2,6 +2,7 @@ import { requireSid } from '@/lib/auth';
 import { ensureSchema, sql, type JobRow, type ResumeRow } from '@/lib/db';
 import { isOutOfCredit } from '@/lib/provider';
 import { backWithError, redirectTo } from '@/lib/redirect';
+import { withDone } from '@/lib/toast';
 import { tailorJob } from '@/lib/tailor';
 
 export const runtime = 'nodejs';
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
   }
 
   const result = await tailorJob(sid, job, master);
-  if (result.ok) return redirectTo(req, `/resume/${result.id}`);
+  if (result.ok) return redirectTo(req, withDone(`/resume/${result.id}`, 'tailored'));
   if (result.reason === 'provider') {
     return backWithError(
       req,

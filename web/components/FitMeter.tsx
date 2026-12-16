@@ -17,6 +17,7 @@ export default function FitMeter({ view, large = false }: { view: MatchView; lar
   const counts = (
     <span className="fit-counts tnum">
       {view.mustMet} of {view.mustTotal} must-haves shown
+      {view.niceTotal > 0 && ` · ${view.niceMet} of ${view.niceTotal} nice-to-haves`}
     </span>
   );
   const warnings = view.hardWarnings.length > 0 && (
@@ -46,7 +47,9 @@ export default function FitMeter({ view, large = false }: { view: MatchView; lar
         <circle
           cx="60" cy="60" r={R}
           className={`fit-arc stroke-${tone}`}
-          strokeDasharray={`${(view.score / 100) * C} ${C}`}
+          strokeDasharray={C}
+          strokeDashoffset={(1 - view.score / 100) * C}
+          style={{ '--c': C } as React.CSSProperties}
           transform="rotate(-90 60 60)"
         />
         <text aria-hidden="true" x="60" y="60" className="fit-ring-num" textAnchor="middle" dominantBaseline="central">

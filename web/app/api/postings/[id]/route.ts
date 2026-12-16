@@ -4,6 +4,7 @@ import { loadAnswers } from '@/lib/answers';
 import { viewMatch } from '@/lib/match';
 import { runMatch } from '@/lib/run-match';
 import { backWithError, redirectTo } from '@/lib/redirect';
+import { withDone } from '@/lib/toast';
 import { hasDescription, jobFromPosting, questionsNote } from '@/lib/save-posting';
 import { notify } from '@/lib/notifications';
 import type { Ats } from '@/lib/job-sources';
@@ -61,5 +62,5 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (match && viewMatch(match, await loadAnswers(sid)).openQuestions.length > 0) {
     return redirectTo(req, `/jobs/${jobId}/questions`);
   }
-  return redirectTo(req, `/jobs/${jobId}`);
+  return redirectTo(req, withDone(`/jobs/${jobId}`, 'saved'));
 }

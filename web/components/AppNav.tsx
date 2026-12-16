@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import SignOutButton from './SignOutButton';
+import CommandPalette from './CommandPalette';
 import { SITE_NAME } from '@/lib/site';
 import { NAV, navCurrent } from '@/lib/nav';
 
@@ -66,6 +67,7 @@ export default function AppNav({ me, unread = 0 }: { me: Me; unread?: number }) 
         <nav className="top-nav" aria-label="Main">
           <Links pathname={pathname} />
         </nav>
+        <CommandPalette />
         {/* On phones only the count shows here; the menu has the full link. */}
         <Link
           href="/notifications"

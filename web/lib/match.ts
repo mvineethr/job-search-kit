@@ -100,6 +100,8 @@ export type MatchView = {
   score: number | null;
   mustMet: number;
   mustTotal: number;
+  niceMet: number;
+  niceTotal: number;
   /** Must-have hard filters the résumé does not show. */
   hardWarnings: MatchedRequirement[];
   /** Things a résumé does not normally say; the person checks these themselves. */
@@ -124,12 +126,15 @@ export function viewMatch(match: StoredMatch, answers: Answer[]): MatchView {
   const total = scored.reduce((n, r) => n + WEIGHT[r.kind], 0);
   const earned = scored.reduce((n, r) => n + WEIGHT[r.kind] * CREDIT[r.status], 0);
   const musts = scored.filter((r) => r.kind === 'must');
+  const nices = scored.filter((r) => r.kind === 'nice');
 
   return {
     requirements,
     score: total > 0 ? Math.round((100 * earned) / total) : null,
     mustMet: musts.filter((r) => r.status === 'met').length,
     mustTotal: musts.length,
+    niceMet: nices.filter((r) => r.status === 'met').length,
+    niceTotal: nices.length,
     hardWarnings: requirements.filter(
       (r) =>
         r.kind === 'must' &&

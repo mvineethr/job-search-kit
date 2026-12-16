@@ -4,6 +4,7 @@ import { Geist, Source_Serif_4 } from 'next/font/google';
 import './globals.css';
 import TopBar from '@/components/TopBar';
 import AppNav from '@/components/AppNav';
+import Toaster from '@/components/Toaster';
 import { currentUser } from '@/lib/auth';
 import { unreadCount } from '@/lib/notifications';
 import { isAdmin } from '@/lib/admin';
@@ -43,6 +44,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             </div>
           </footer>
         </div>
+        {me && <Toaster unread={unread} />}
       </body>
     </html>
   );
