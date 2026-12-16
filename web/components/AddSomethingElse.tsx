@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import type { Resume } from '@/lib/resume-schema';
-import { applyAddition, requestEdit, MAX_ADDITION_CHARS, type Addition } from '@/lib/resume-addition';
+import { applyAddition, requestEdit, roleKey, MAX_ADDITION_CHARS, type Addition } from '@/lib/resume-addition';
 import Elapsed from './Elapsed';
 
 type Found = Addition & { dropped: number };
@@ -19,6 +19,7 @@ export default function AddSomethingElse({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [found, setFound] = useState<Found | null>(null);
   const [roles, setRoles] = useState<string[]>([]);
+  const [keys, setKeys] = useState<string[]>([]); // role identity at suggestion time
   const [off, setOff] = useState<Set<string>>(new Set());
   const [added, setAdded] = useState('');
 
@@ -47,6 +48,7 @@ export default function AddSomethingElse({ id }: { id: string }) {
       if (data.ok !== true) throw new Error(data.error ?? (res.redirected ? 'Sign in again to continue.' : 'That did not go through. Try again.'));
       setFound(data as Found);
       setRoles(resume.experience.map((r) => `${r.title} · ${r.company}`));
+      setKeys(resume.experience.map(roleKey));
       setOff(new Set());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That did not go through. Try again.');
@@ -73,7 +75,14 @@ export default function AddSomethingElse({ id }: { id: string }) {
     };
     const n = pick.bullets.length + pick.skills.length + pick.certifications.length;
     if (n === 0) return;
-    if (!requestEdit((r) => applyAddition(r, pick))) {
+    // Roles may have been reordered or removed since; place each bullet by identity, not position.
+    const place = (r: Resume) => ({
+      ...pick,
+      bullets: pick.bullets
+        .map((b) => ({ role: r.experience.findIndex((x) => roleKey(x) === keys[b.role]), text: b.text }))
+        .filter((b) => b.role >= 0),
+    });
+    if (!requestEdit((r) => applyAddition(r, place(r)))) {
       setError('Open the editor on this page, then add again.');
       return;
     }

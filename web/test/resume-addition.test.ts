@@ -70,3 +70,16 @@ describe('applyAddition', () => {
     expect(priya.experience[1].bullets).not.toContain('Wrote runbooks');
   });
 });
+
+describe('evidenceFor', () => {
+  it('backs a role only with sentences naming its company, when companies are named', () => {
+    const w = 'At Meridian I wrote runbooks. At Halcyon I ran game days.';
+    const out = keepAddition(priya, w, {
+      bullets: [
+        { role: 1, text: 'Wrote runbooks' },
+        { role: 1, text: 'Ran game days' },
+      ],
+    });
+    expect(out.bullets).toEqual([{ role: 1, text: 'Ran game days' }]);
+  });
+});

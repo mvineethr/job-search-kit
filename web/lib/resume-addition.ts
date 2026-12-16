@@ -49,8 +49,9 @@ export function keepAddition(resume: Resume, words: string, raw: unknown): Addit
       if (text) dropped++;
       continue;
     }
-    const source = [words, target.title, target.company].join(' \n ').toLowerCase();
-    if (addsNothing(source, text)) {
+    const evidence = evidenceFor(resume, role, words);
+    const source = [evidence, target.title, target.company].join(' \n ').toLowerCase();
+    if (addsNothing(source, text) && saysMostly(evidence, text)) {
       seen.add(text.toLowerCase());
       bullets.push({ role, text });
     } else dropped++;
@@ -78,6 +79,37 @@ export function keepAddition(resume: Resume, words: string, raw: unknown): Addit
   const unplaced = typeof out.unplaced === 'string' ? clean(out.unplaced).slice(0, 400) : '';
 
   return { bullets: bullets.slice(0, 5), skills, certifications, unplaced, dropped };
+}
+
+/**
+ * True when most of a bullet's longer words (compared by their first 4 letters, so
+ * "runbooks" matches "runbook") appear in the evidence: addsNothing checks numbers and names, not whether the
+ * work itself was described for this role.
+ */
+function saysMostly(evidence: string, bullet: string): boolean {
+  const stems = (t: string) => (t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 4));
+  const have = new Set(stems(evidence));
+  const want = stems(bullet.replaceAll('[METRIC NEEDED]', ' '));
+  return want.length === 0 || want.filter((w) => have.has(w)).length * 2 >= want.length;
+}
+
+/** A role's identity, so a suggestion still finds its role after the person reorders roles. */
+export const roleKey = (r: { title: string; company: string }) => `${r.title}\u0000${r.company}`.toLowerCase();
+
+/** The first word of a company name that is long enough to recognise ("Meridian" for "Meridian Freight"). */
+const companyWord = (company: string) => company.toLowerCase().split(/[^\p{L}\p{N}]+/u).find((w) => w.length >= 3) ?? company.toLowerCase();
+
+/**
+ * The part of the person's words that can back a bullet for one role. When their sentences
+ * name companies, a role gets only the sentences naming it, so work at one employer can't
+ * pass as work at another; when no sentence names any, every word counts.
+ */
+export function evidenceFor(resume: Resume, role: number, words: string): string {
+  const sentences = words.split(/(?<=[.!?\n])\s+/).filter((x) => x.trim());
+  const names = (s: string, i: number) => s.toLowerCase().includes(companyWord(resume.experience[i].company));
+  const tagged = sentences.filter((s) => resume.experience.some((_, i) => names(s, i)));
+  if (tagged.length === 0) return words;
+  return sentences.filter((s) => names(s, role)).join(' ');
 }
 
 /** Adds the picked items. Bullets go at the end of their role; nothing is reordered or removed. */
