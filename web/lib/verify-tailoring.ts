@@ -84,6 +84,7 @@ export function sourceText(resume: Resume | null, rawText?: string | null): stri
     }
     for (const e of resume.education) parts.push(e.degree, e.school, e.year ?? '');
     parts.push(...(resume.certifications ?? []));
+    for (const e of resume.extras ?? []) parts.push(e.title, e.org ?? '', ...e.bullets);
   }
   if (rawText) parts.push(rawText);
   return parts.join(' \n ').toLowerCase();

@@ -96,6 +96,8 @@ export async function tailorJob(
   );
   // Code decides this line, never the model.
   cleaned.workingKnowledge = workingKnowledge(answers, job.description, cleaned.skills);
+  // Projects and activities are copied from the master word for word: the verifier checks roles, not these.
+  cleaned.extras = structured?.extras;
   if (audit.removedSkills.length || audit.unsupportedNumbers.length || audit.unsupportedEmployers.length) {
     console.warn('[tailor] audit', {
       removedSkills: audit.removedSkills,

@@ -1,5 +1,5 @@
 import { crc32, deflateRawSync } from 'node:zlib';
-import type { Resume } from './resume-schema';
+import { extraGroups, type Resume } from './resume-schema';
 import { dateRange } from './render-resume';
 
 /**
@@ -55,6 +55,17 @@ export function resumeDocumentXml(r: Resume): string {
       para(run(role.company) + (role.location ? TAB + run(role.location) : ''), { after: 40, rightTab: true }),
       ...role.bullets.map(bullet),
     );
+  }
+
+  for (const g of extraGroups(r.extras)) {
+    body.push(heading(g.section));
+    for (const { entry: e } of g.items) {
+      body.push(
+        para(run(e.title, { bold: true }) + TAB + run(dateRange(e.start, e.end)), { before: 120, after: 0, rightTab: true }),
+        ...(e.org ? [para(run(e.org), { after: 40 })] : []),
+        ...e.bullets.map(bullet),
+      );
+    }
   }
 
   if (r.education.length) body.push(heading('Education'));

@@ -13,7 +13,9 @@ beautiful résumé that parses badly gets auto-ranked to the bottom.
 - **Standard fonts:** Arial, Helvetica, Calibri, or Georgia. 10–12pt body.
 - **Real, selectable text** — never an exported image of text, never scanned.
 - **Standard section headings, spelled exactly:** `Summary`, `Skills`, `Experience`,
-  `Education`, `Certifications`. Don't get creative ("Where I've Made Impact").
+  `Education`, `Certifications`. Projects, volunteering and campus work go under one of
+  `Projects`, `Volunteer Experience`, `Campus Involvement`, `Additional Experience`.
+  Don't get creative ("Where I've Made Impact").
 - **Reverse-chronological** experience (most recent first).
 - **One page** for <10 yrs experience; two pages max otherwise.
 - **Dates** as `Mon YYYY – Mon YYYY` (or `– Present`), consistent everywhere.

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import type { Resume, Role } from '@/lib/resume-schema';
+import { extraGroups, type Entry, type Resume, type Role } from '@/lib/resume-schema';
 import { moveBullet } from '@/lib/resume-edit';
 import { APPLY_EVENT, applyFixes, type ApplyRequest } from '@/lib/review-fixes';
 import { EDIT_EVENT, type EditRequest } from '@/lib/resume-addition';
@@ -734,6 +734,64 @@ export default function EditableResume({
             }
           />
         </section>
+
+        {extraGroups(resume.extras).map((g) => (
+          <section key={g.section} className="sec-extra">
+            <h2>{g.section}</h2>
+            {g.items.map(({ entry: e, index: k }) => {
+              const all = resume.extras ?? [];
+              const set = (patch: Partial<Entry>) => change({ ...resume, extras: replaceAt(all, k, { ...e, ...patch }) });
+              return (
+                <div className="role" key={k}>
+                  <div className="role-line">
+                    <span className="role-title">
+                      <EditableText value={e.title} label={`${g.section} entry title`} onCommit={(v) => set({ title: v })} />
+                    </span>
+                    <span className="role-meta">
+                      <EditableText value={e.start} label={`${e.title} start date`} placeholder="+ Start" onCommit={(v) => set({ start: v })} />
+                      {e.start && e.end ? ' – ' : ' '}
+                      <EditableText value={e.end} label={`${e.title} end date`} placeholder="+ End" onCommit={(v) => set({ end: v })} />
+                    </span>
+                  </div>
+                  <div className={e.org ? 'role-line' : 'role-line edit-only'}>
+                    <span className="company">
+                      <EditableText value={e.org ?? ''} label={`${e.title} organisation or kind`} placeholder="+ Organisation" onCommit={(v) => set({ org: v })} />
+                    </span>
+                  </div>
+                  <ul>
+                    {e.bullets.map((b, j) => (
+                      <li key={j}>
+                        <EditableText
+                          multiline
+                          value={b}
+                          label={`Bullet ${j + 1}, ${e.title}`}
+                          render={marked}
+                          onCommit={(v) => set({ bullets: replaceAt(e.bullets, j, v) })}
+                        />
+                        <Ctl
+                          label="Delete bullet"
+                          disabled={e.bullets.length === 1}
+                          onClick={() => confirmRemove('bullet') && set({ bullets: removeAt(e.bullets, j) })}
+                        >
+                          ×
+                        </Ctl>
+                      </li>
+                    ))}
+                    <li className="edit-only">
+                      <AddText label="Add a bullet" multiline onAdd={(v) => set({ bullets: [...e.bullets, v] })} />
+                    </li>
+                  </ul>
+                  <Ctl
+                    label={`Delete ${e.title}`}
+                    onClick={() => confirmRemove('entry') && change({ ...resume, extras: removeAt(all, k) })}
+                  >
+                    Delete entry
+                  </Ctl>
+                </div>
+              );
+            })}
+          </section>
+        ))}
 
         <section id="sec-education" className={resume.education.length ? undefined : 'edit-only'}>
           <h2>Education</h2>

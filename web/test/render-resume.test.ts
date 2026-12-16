@@ -55,3 +55,23 @@ describe('renderResumeHtml', () => {
     expect(out).toContain('<h2>Experience</h2>');
   });
 });
+
+describe('extra sections', () => {
+  const withExtras = ResumeSchema.parse({
+    ...resume,
+    extras: [
+      { section: 'Projects', title: 'Airport Case Study (DFW)', org: 'Capstone project', start: 'Jan 2026', end: 'May 2026', bullets: ['Built models'] },
+      { section: 'Campus Involvement', title: 'Indian Student Association', start: '', end: '', bullets: ['Ran events'] },
+      { section: 'Projects', title: 'Second project', start: '', end: '', bullets: ['Shipped it'] },
+    ],
+  });
+  const html = renderResumeHtml(withExtras);
+
+  it('groups entries under one heading per section, after Experience', () => {
+    expect(html.match(/<h2>Projects<\/h2>/g)).toHaveLength(1);
+    expect(html.indexOf('<h2>Experience</h2>')).toBeLessThan(html.indexOf('<h2>Projects</h2>'));
+    expect(html.indexOf('Second project')).toBeLessThan(html.indexOf('<h2>Campus Involvement</h2>'));
+    expect(html).toContain('Capstone project');
+    expect(html).toContain('Ran events');
+  });
+});
