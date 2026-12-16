@@ -39,7 +39,11 @@ const RoleSchema = z.object({
 export const EXTRA_SECTIONS = ['Projects', 'Volunteer Experience', 'Campus Involvement', 'Additional Experience'] as const;
 
 const EntrySchema = z.object({
-  section: z.string().min(1),
+  // Any heading parses; one outside the list becomes the catch-all, so exports stay ATS-safe.
+  section: z
+    .string()
+    .min(1)
+    .transform((s) => EXTRA_SECTIONS.find((x) => x.toLowerCase() === s.trim().toLowerCase()) ?? 'Additional Experience'),
   title: z.string().min(1), // "Airport Case Study (DFW)", "Indian Student Association"
   org: z.string().optional(), // "Capstone project", "University of North Texas"
   start: z.string().default(''),

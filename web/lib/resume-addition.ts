@@ -129,7 +129,7 @@ function keepEntry(e: Record<string, unknown>, words: string, titles: string[], 
   const had = new Set(numbersIn(words));
   const date = (x: unknown) => {
     const d = str(x).slice(0, 40);
-    if (/^present$/i.test(d)) return 'Present';
+    if (/^present$/i.test(d)) return /\b(present|current(ly)?|now|ongoing)\b/i.test(evidence) ? 'Present' : '';
     const ns = numbersIn(d);
     return ns.length && ns.every((n) => had.has(n)) ? d : '';
   };

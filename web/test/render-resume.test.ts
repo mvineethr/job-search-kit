@@ -57,14 +57,14 @@ describe('renderResumeHtml', () => {
 });
 
 describe('extra sections', () => {
-  const withExtras = {
+  const withExtras = ResumeSchema.parse({
     ...resume,
     extras: [
       { section: 'Projects', title: 'Airport Case Study (DFW)', org: 'Capstone project', start: 'Jan 2026', end: 'May 2026', bullets: ['Built models'] },
       { section: 'Campus Involvement', title: 'Indian Student Association', start: '', end: '', bullets: ['Ran events'] },
       { section: 'Projects', title: 'Second project', start: '', end: '', bullets: ['Shipped it'] },
     ],
-  };
+  });
   const html = renderResumeHtml(withExtras);
 
   it('groups entries under one heading per section, after Experience', () => {

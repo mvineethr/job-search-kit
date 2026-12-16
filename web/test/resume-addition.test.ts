@@ -138,7 +138,19 @@ Indian Student Association (ISA) — Event Management & Operations  fall 2022-sp
   });
 
   it('appends entries to extras', () => {
-    const entry = { section: 'Projects', title: 'Airport Case Study (DFW)', start: '', end: '', bullets: ['Built models'] };
+    const entry = { section: 'Projects' as const, title: 'Airport Case Study (DFW)', start: '', end: '', bullets: ['Built models'] };
     expect(applyAddition(priya, { bullets: [], skills: [], certifications: [], entries: [entry] }).extras).toEqual([entry]);
+  });
+});
+
+describe('entry checks from review', () => {
+  it('keeps Present only when the words say so', () => {
+    const e = { section: 'Projects', title: 'Food bank', end: 'Present', bullets: ['Sorted donations'] };
+    expect(keepAddition(priya, 'Food bank: sorted donations', { entries: [e] }).entries[0].end).toBe('');
+    expect(keepAddition(priya, 'Food bank, 2024 to present: sorted donations', { entries: [e] }).entries[0].end).toBe('Present');
+  });
+  it('maps an unknown parsed heading to the catch-all', () => {
+    const r = ResumeSchema.parse({ ...priyaJson, extras: [{ section: 'cool stuff', title: 'X', bullets: ['y'] }, { section: 'projects', title: 'Z', bullets: ['w'] }] });
+    expect(r.extras?.map((x) => x.section)).toEqual(['Additional Experience', 'Projects']);
   });
 });
