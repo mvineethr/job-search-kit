@@ -98,6 +98,8 @@ export async function tailorJob(
   cleaned.workingKnowledge = workingKnowledge(answers, job.description, cleaned.skills);
   // Projects and activities are copied from the master word for word: the verifier checks roles, not these.
   cleaned.extras = structured?.extras;
+  // The posting's title under the name reads as a job they hold: keep only the master's own (owner's call 2026-12-22).
+  cleaned.targetTitle = structured?.targetTitle;
   if (audit.removedSkills.length || audit.unsupportedNumbers.length || audit.unsupportedEmployers.length) {
     console.warn('[tailor] audit', {
       removedSkills: audit.removedSkills,

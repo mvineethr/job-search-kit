@@ -18,7 +18,7 @@ output uses exactly this shape and these key names** — do not rename, merge or
 ```json
 {
   "name": "string",
-  "targetTitle": "the posting's job title",
+  "targetTitle": "string, optional — copy the résumé's own if it has one; never the posting's title",
   "contact": {
     "location": "string, optional",
     "email": "string, optional",
