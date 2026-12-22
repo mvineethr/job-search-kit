@@ -16,7 +16,7 @@ const STEPS = [
 type Key = (typeof STEPS)[number]['key'];
 
 const OPENINGS = [
-  { role: 'Product Analyst', company: 'Northwind Labs', place: 'Remote, US', pay: '$95k – $120k', score: 77 },
+  { role: 'Product Analyst', company: 'Northwind Labs', place: 'Remote, US', pay: '$95k – $120k', score: 88 },
   { role: 'Data Analyst, Growth', company: 'Contoso Health', place: 'Austin, TX', pay: null, score: 68 },
   { role: 'Business Analyst', company: 'Fabrikam', place: 'New York, NY', pay: '$88k – $105k', score: 47 },
 ];
@@ -73,16 +73,16 @@ function Match() {
   const rows = [
     { text: 'SQL', kind: 'Must-have', ok: true, why: '“Wrote SQL reports for the support team”' },
     { text: '3+ years in analytics', kind: 'Must-have', ok: true, why: 'Jun 2021 – Present, from your dates' },
-    { text: 'Tableau', kind: 'Must-have', ok: false, why: 'Not on your résumé. Tell us if you have used it.' },
+    { text: 'Tableau', kind: 'Nice-to-have', ok: false, why: 'Not on your résumé. Tell us if you have used it.' },
     { text: 'A/B testing', kind: 'Nice-to-have', ok: true, why: '“Ran pricing-page tests with the growth team”' },
   ];
   return (
     <div className="show-pane show-match">
       <div className="show-score">
-        <Ring score={77} />
+        <Ring score={88} />
         <div>
           <strong className="fit-ok">Strong fit</strong>
-          <span className="show-muted">3 of 4 must-haves shown, each with a quote</span>
+          <span className="show-muted">Both must-haves shown, each with a quote</span>
         </div>
       </div>
       <ul className="show-reqs">

@@ -667,7 +667,7 @@ a.bento-tile:hover{box-shadow:var(--shadow-md); border-color:var(--border-strong
 
 /* ============ résumé assistant ============ */
 .measure-resume{position:absolute; left:-10000px; top:0; width:8.5in; visibility:hidden; pointer-events:none}
-.measure-resume .resume{box-sizing:border-box; width:8.5in; max-width:none!important; margin:0!important}
+.measure-resume .resume{box-sizing:border-box; width:8.5in; max-width:none!important; margin:0!important; padding:var(--pad-y) var(--pad-x)} /* print padding, not the phone editor's */
 .agent .seg label{cursor:pointer}
 .agent-me{align-self:flex-end; max-width:90%; padding:var(--s-2) var(--s-3); border-radius:var(--r-md); background:var(--accent-subtle); color:var(--text); white-space:pre-wrap}
 .agent-ai{gap:var(--s-2)}
