@@ -46,7 +46,18 @@ export const DOCUMENT_CSS = `
   .resume{padding:0.5in; max-width:none; -webkit-box-decoration-break:clone; box-decoration-break:clone}
   .resume .metric-needed{background:none; color:#1c1b19; font-weight:400}
   .resume .unsupported-number{background:none; color:inherit; text-decoration:none}
-  .resume .role{break-inside:avoid}
+  /* Paper is denser than the screen: a résumé should fit one or two pages. */
+  .resume{font-size:10.5pt; line-height:1.3}
+  .resume h1{font-size:18pt}
+  .resume .contact{margin-bottom:8pt}
+  .resume h2{margin:9pt 0 4pt}
+  .resume p, .resume li{margin-bottom:2pt}
+  .resume ul{margin-top:2pt}
+  .resume .role{margin-bottom:6pt}
+  /* Keep a role's heading with its first bullet, but let long roles break:
+     a whole role that can't split pushes everything down and leaves blank pages. */
+  .resume .role-line{break-after:avoid}
+  .resume li{break-inside:avoid}
   .resume h2{break-after:avoid}
 }
 `;

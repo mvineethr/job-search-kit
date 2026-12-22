@@ -6,10 +6,11 @@ import { useEffect } from 'react';
  * Opens the browser's print dialog ("Save as PDF").
  *
  * `fileName` becomes the page title while printing, so the saved PDF is named after
- * the person rather than the site; it also covers Ctrl+P. `markers` is the number of
- * [METRIC NEEDED] holes left: printing them sends an employer a visible gap.
+ * the person rather than the site; it also covers Ctrl+P. [METRIC NEEDED] holes are
+ * counted in the page at click time (unsaved edits included): printing one sends an
+ * employer a visible gap.
  */
-export default function PrintButton({ fileName, markers = 0 }: { fileName?: string; markers?: number }) {
+export default function PrintButton({ fileName }: { fileName?: string }) {
   useEffect(() => {
     if (!fileName) return;
     let saved = document.title;
@@ -29,6 +30,7 @@ export default function PrintButton({ fileName, markers = 0 }: { fileName?: stri
   }, [fileName]);
 
   function print() {
+    const markers = document.querySelectorAll('#printable .metric-needed').length;
     if (
       markers > 0 &&
       !window.confirm(
