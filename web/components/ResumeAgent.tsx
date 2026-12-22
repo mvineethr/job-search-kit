@@ -35,9 +35,9 @@ function current(): Resume | null {
 }
 
 /**
- * Printed length in pages: the résumé laid out off screen at the print text width (7.5in)
- * with its own styles, divided by the 10in text height of a letter page. Falls back to an
- * estimate from the text when the page cannot measure.
+ * Printed length in pages: the résumé laid out off screen on a letter-width sheet with its
+ * own styles and margins (each design sets its own padding), then paginated. Falls back to
+ * an estimate from the text when the page cannot measure.
  */
 function measure(r: Resume): number {
   try {
@@ -56,41 +56,50 @@ function measure(r: Resume): number {
   return estimatePages(r);
 }
 
-const PAGE_PX = 960; // the 10in text block of a letter page at 96px per inch
+const LETTER_PX = 1056; // 11in at 96px per inch
+
+/** Headings and a role's title lines are kept with what follows; anything else may start a page. */
+const KEEP_WITH_NEXT = (el: HTMLElement) => /^H[1-6]$/.test(el.tagName) || el.classList.contains("role-line");
 
 /**
- * Lays the blocks out on pages the way print does: a role never splits (DOCUMENT_CSS sets
- * break-inside: avoid), and a heading stays with what follows it. Returns pages used, with
- * the last one as a fraction.
+ * The lines print breaks between: top-level blocks, but a role or entry is opened up into its
+ * title lines and bullets, since a role may run onto the next page and a bullet may not split.
  */
+function atoms(doc: HTMLElement): HTMLElement[] {
+  return ([...doc.children] as HTMLElement[]).flatMap((k) =>
+    k.classList.contains("role")
+      ? ([...k.children] as HTMLElement[]).flatMap((x) => (x.tagName === "UL" ? ([...x.children] as HTMLElement[]) : [x]))
+      : k.tagName === "UL"
+        ? ([...k.children] as HTMLElement[])
+        : [k],
+  );
+}
+
+/** Pages used by the laid-out résumé, the last one as a fraction. */
 function paginate(doc: HTMLElement): number {
-  const kids = [...doc.children] as HTMLElement[];
-  if (!kids.length) return 0;
-  const top = doc.getBoundingClientRect().top;
-  const edges = kids.map((k) => k.getBoundingClientRect().top - top);
-  edges.push(doc.getBoundingClientRect().height);
+  const pad = parseFloat(getComputedStyle(doc).paddingTop) || 48;
+  const pagePx = LETTER_PX - 2 * pad;
+  const xs = atoms(doc);
+  if (!xs.length) return 0;
+  const top0 = xs[0].getBoundingClientRect().top;
+  // Each atom runs from its top to the next one's top, so margins count.
+  const tops = xs.map((x) => x.getBoundingClientRect().top - top0);
+  tops.push(doc.getBoundingClientRect().bottom - pad - top0);
   let page = 0;
   let used = 0;
-  kids.forEach((k, i) => {
-    const h = edges[i + 1] - edges[i];
-    if (used + h <= PAGE_PX) {
+  xs.forEach((x, i) => {
+    const h = tops[i + 1] - tops[i];
+    if (used + h <= pagePx || used === 0) {
       used += h;
       return;
     }
-    if (k.classList.contains("role") && h <= PAGE_PX) {
-      const prev = kids[i - 1];
-      const carry = prev?.tagName === "H2" ? edges[i] - edges[i - 1] : 0; // the heading moves with it
-      page++;
-      used = carry + h;
-      return;
-    }
-    used += h; // text that may split runs on
-    while (used > PAGE_PX) {
-      page++;
-      used -= PAGE_PX;
-    }
+    // Pull any kept-with-next lines just before this one onto the new page too.
+    let j = i;
+    while (j > 0 && KEEP_WITH_NEXT(xs[j - 1]) && tops[i] - tops[j - 1] < pagePx / 2) j--;
+    page++;
+    used = tops[i] - tops[j] + h;
   });
-  return page + used / PAGE_PX;
+  return page + used / pagePx;
 }
 
 const LABEL: Record<AgentEdit["kind"], string> = {
