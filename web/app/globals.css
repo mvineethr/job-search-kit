@@ -593,3 +593,11 @@ a.bento-tile:hover{box-shadow:var(--shadow-md); border-color:var(--border-strong
 .toast-x{color:#a0a6b2; font-size:var(--text-lg); line-height:1; min-width:24px; min-height:24px}
 :root[data-theme="dark"] .toast{background:#e8eaee; color:#0f1115}
 :root[data-theme="dark"] .toast-link{color:#5b21b6}
+
+/* ============ résumé assistant ============ */
+.measure-resume{position:absolute; left:-10000px; top:0; width:7.5in; visibility:hidden; pointer-events:none}
+.measure-resume .resume{padding:0!important; max-width:none!important; margin:0!important}
+.agent .seg label{cursor:pointer}
+.agent-me{align-self:flex-end; max-width:90%; padding:var(--s-2) var(--s-3); border-radius:var(--r-md); background:var(--accent-subtle); color:var(--text); white-space:pre-wrap}
+.agent-ai{gap:var(--s-2)}
+.agent-read{color:var(--text-muted); border-left:2px solid var(--accent); padding-left:var(--s-3)}

@@ -6,6 +6,8 @@ import { ResumeSchema } from '@/lib/resume-schema';
 import EditableResume from '@/components/EditableResume';
 import AssistantPanel from '@/components/AssistantPanel';
 import AddSomethingElse from '@/components/AddSomethingElse';
+import ResumeAgent from '@/components/ResumeAgent';
+import { suggestPages } from '@/lib/resume-agent';
 import PrintButton from '@/components/PrintButton';
 import ConfirmButton from '@/components/ConfirmButton';
 import PageBar from '@/components/PageBar';
@@ -48,9 +50,10 @@ export default async function ResumePage({
 
   // A tailored copy is checked against its posting, so the posting's own words are not flagged.
   const job = row.job_id
-    ? ((await sql()`SELECT description, company FROM jobs WHERE id = ${row.job_id} AND sid = ${sid}`) as unknown as {
+    ? ((await sql()`SELECT description, company, role FROM jobs WHERE id = ${row.job_id} AND sid = ${sid}`) as unknown as {
         description: string;
         company: string;
+        role: string;
       }[])[0]
     : undefined;
   const posting = job?.description;
@@ -149,6 +152,15 @@ export default async function ResumePage({
                 </Link>
               </div>
             </div>
+          )}
+
+          {resume && (
+            <ResumeAgent
+              id={row.id}
+              suggested={suggestPages(resume)}
+              hasJob={Boolean(job)}
+              jobLabel={job ? `${job.role} at ${job.company}` : undefined}
+            />
           )}
 
           {resume && !isTailored && <Checklist items={resumeChecklist(resume)} />}
