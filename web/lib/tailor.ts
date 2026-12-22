@@ -100,6 +100,7 @@ export async function tailorJob(
   cleaned.extras = structured?.extras;
   // The posting's title under the name reads as a job they hold: keep only the master's own (owner's call 2026-12-22).
   cleaned.targetTitle = structured?.targetTitle;
+  cleaned.design = structured?.design;
   if (audit.removedSkills.length || audit.unsupportedNumbers.length || audit.unsupportedEmployers.length) {
     console.warn('[tailor] audit', {
       removedSkills: audit.removedSkills,

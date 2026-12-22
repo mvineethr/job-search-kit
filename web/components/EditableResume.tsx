@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { extraGroups, type Entry, type Resume, type Role } from '@/lib/resume-schema';
+import { DESIGNS, extraGroups, resumeClass, type Design, type Entry, type Resume, type Role } from '@/lib/resume-schema';
 import { moveBullet } from '@/lib/resume-edit';
 import { APPLY_EVENT, applyFixes, type ApplyRequest } from '@/lib/review-fixes';
 import { EDIT_EVENT, type EditRequest } from '@/lib/resume-addition';
@@ -483,6 +483,20 @@ export default function EditableResume({
         <button type="button" className="edit-ctl" onClick={() => step(false)} disabled={future.current.length === 0} title="Redo (Ctrl+Shift+Z)">
           ↷ Redo
         </button>
+        <label className="edit-design">
+          Design{' '}
+          <select
+            className="edit-ctl"
+            value={resume.design ?? 'modern'}
+            onChange={(e) => change({ ...resume, design: e.target.value as Design })}
+          >
+            {DESIGNS.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
       <p className="edit-status" aria-live="polite">
         {status.kind === 'idle' && 'Click any text to edit it. Drag ⠿ to reorder. Changes save when you click away.'}
         {status.kind === 'saving' && 'Saving…'}
@@ -498,7 +512,7 @@ export default function EditableResume({
       </p>
       </div>
 
-      <article className="resume">
+      <article className={resumeClass(resume)}>
         <style>{DOCUMENT_CSS}</style>
         <h1>
           <EditableText value={resume.name} label="Name" onCommit={(v) => change({ ...resume, name: v })} />

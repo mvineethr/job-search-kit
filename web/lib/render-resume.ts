@@ -1,4 +1,4 @@
-import { METRIC_NEEDED, extraGroups, type Resume, type Role } from './resume-schema';
+import { METRIC_NEEDED, extraGroups, resumeClass, type Resume, type Role } from './resume-schema';
 import { DOCUMENT_CSS } from '../styles/document';
 
 export function escapeHtml(s: string): string {
@@ -78,7 +78,7 @@ ${resume.certifications.map((x) => `    <li>${text(x)}</li>`).join('\n')}
   </ul>`
       : '';
 
-  return `<div class="resume">
+  return `<div class="${resumeClass(resume)}">
   <h1>${text(resume.name)}</h1>
   ${resume.targetTitle ? `<p class="target">${text(resume.targetTitle)}</p>` : ''}
   <p class="contact">${contactLine}</p>
