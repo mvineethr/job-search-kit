@@ -40,8 +40,10 @@ export const DOCUMENT_CSS = `
 }
 
 @media print{
-  @page{margin:0.5in}
-  .resume{padding:0; max-width:none}
+  /* Zero page margins stop Chrome printing its date, title, URL and page numbers;
+     the half-inch margin comes from padding, repeated on every page by clone. */
+  @page{size:letter; margin:0}
+  .resume{padding:0.5in; max-width:none; -webkit-box-decoration-break:clone; box-decoration-break:clone}
   .resume .metric-needed{background:none; color:#1c1b19; font-weight:400}
   .resume .unsupported-number{background:none; color:inherit; text-decoration:none}
   .resume .role{break-inside:avoid}

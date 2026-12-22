@@ -84,7 +84,7 @@ export default async function ResumePage({
             Download Word
           </a>
         )}
-        <PrintButton />
+        <PrintButton fileName={resume ? `${resume.name} résumé` : row.title} markers={markers} />
         {isTailored && (
           <ConfirmButton
             action={`/api/resumes/${row.id}`}
