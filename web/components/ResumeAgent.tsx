@@ -39,7 +39,7 @@ function current(): Resume | null {
  * own styles and margins (each design sets its own padding), then paginated. Falls back to
  * an estimate from the text when the page cannot measure.
  */
-function measure(r: Resume): number {
+export function measure(r: Resume): number {
   try {
     const box = document.createElement("div");
     box.className = "measure-resume";
