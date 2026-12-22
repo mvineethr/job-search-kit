@@ -94,7 +94,7 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `components/AppNav.tsx` | the signed-in top bar: sections on the left, account menu on the right; on phones the sections move into the menu (client; uses `NAV`) |
 | `components/PageBar.tsx` | breadcrumb row plus action rail at the top of every signed-in page |
 
-Public home: signed out, `/` renders `components/Landing.tsx` (hero, use cases, integrations, plans) with `components/WritingDemo.tsx`, a scripted typing demo on a fictional résumé (no model call). `proxy.ts` lets exactly `/` through without a session; every other non-matcher path still goes to `/login`.
+Public home: signed out, `/` renders `components/Landing.tsx` (hero with `components/AppShowcase.tsx`, a four-tab Find/Match/Tailor/Apply tour on fictional data; a facts band read from code, never user counts; four steps; the honesty checks beside `components/WritingDemo.tsx`; tools; integrations; no plans or prices). Neither demo calls a model. `proxy.ts` lets exactly `/` through without a session; every other non-matcher path still goes to `/login`.
 
 Account pages: `/agree` (clickwrap), `/settings` (export, delete), `/privacy`, `/terms`, `/help` (last three public). API: `/api/consent`, `/api/consent/sync`, `/api/account/export`, `/api/account/delete`.
 
@@ -218,7 +218,6 @@ followed-company job pull with a daily cron (#14, checked live 2026-12-12: 5 com
 pay, locations and match tips (#16).
 
 **Still open from earlier sessions:**
-- The landing page still has a "Pro — Not offered yet" card; remove it (zero monetization).
 - `claude/profile-location-dropdowns` (held, unpushed, needs a rebase).
 - Legal gaps: no contact email or governing-law state (wait on a rename), Moonshot and
   Neon facts in `/privacy` unverified, no lawyer review. LinkedIn sign-in untested (no app).
