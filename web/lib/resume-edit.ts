@@ -27,7 +27,7 @@ export type EditResult = { ok: true; resume: Resume } | { ok: false; message: st
 function messageFor(path: PropertyKey[]): string {
   const [top, , field] = path;
   if (top === 'name') return "Name can't be empty.";
-  if (top === 'experience' && path.length === 1) return 'Keep at least one role.';
+  if (top === 'experience' && path.length === 1) return 'Keep at least one role, project or activity.';
   if (top === 'experience' && field === 'bullets') {
     return path.length === 3 ? 'A role needs at least one bullet.' : "A bullet can't be empty. Delete it instead.";
   }

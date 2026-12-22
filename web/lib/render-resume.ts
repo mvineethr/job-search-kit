@@ -78,18 +78,19 @@ ${resume.certifications.map((x) => `    <li>${text(x)}</li>`).join('\n')}
   </ul>`
       : '';
 
+  const experience = resume.experience.length ? `\n  <h2>Experience</h2>\n${resume.experience.map(renderRole).join('\n')}\n` : '';
+  const extras = extraGroups(resume.extras)
+    .map((g) => `\n  <h2>${text(g.section)}</h2>\n${g.items.map(({ entry: e }) => renderRole({ ...e, company: e.org ?? '' })).join('\n')}`)
+    .join('');
+  // Students and new grads lead with what they have most of: school, skills, projects.
+  const body = resume.sectionOrder === 'education-first' ? `${education}\n${skills}${extras}\n${experience}` : `${skills}${experience}${extras}\n${education}`;
+
   return `<div class="${resumeClass(resume)}">
   <h1>${text(resume.name)}</h1>
   ${resume.targetTitle ? `<p class="target">${text(resume.targetTitle)}</p>` : ''}
   <p class="contact">${contactLine}</p>
 
-${resume.summary.trim() ? `  <h2>Summary</h2>\n  <p>${text(resume.summary)}</p>\n` : ''}${skills}
-  <h2>Experience</h2>
-${resume.experience.map(renderRole).join('\n')}
-${extraGroups(resume.extras)
-  .map((g) => `\n  <h2>${text(g.section)}</h2>\n${g.items.map(({ entry: e }) => renderRole({ ...e, company: e.org ?? '' })).join('\n')}`)
-  .join('')}
-${education}${certs}
+${resume.summary.trim() ? `  <h2>Summary</h2>\n  <p>${text(resume.summary)}</p>\n` : ''}${body}${certs}
 </div>`;
 }
 

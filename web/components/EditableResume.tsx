@@ -474,88 +474,7 @@ export default function EditableResume({
   const firstFilled = contactFields.findIndex(([k]) => c[k]);
   const certs = resume.certifications ?? [];
 
-  return (
-    <>
-      <div className="edit-toolbar edit-only">
-        <button type="button" className="edit-ctl" onClick={() => step(true)} disabled={past.current.length === 0} title="Undo (Ctrl+Z)">
-          ↶ Undo
-        </button>
-        <button type="button" className="edit-ctl" onClick={() => step(false)} disabled={future.current.length === 0} title="Redo (Ctrl+Shift+Z)">
-          ↷ Redo
-        </button>
-        <label className="edit-design">
-          Design{' '}
-          <select
-            className="edit-ctl"
-            value={resume.design ?? 'modern'}
-            onChange={(e) => change({ ...resume, design: e.target.value as Design })}
-          >
-            {DESIGNS.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      <p className="edit-status" aria-live="polite">
-        {status.kind === 'idle' && 'Click any text to edit it. Drag ⠿ to reorder. Changes save when you click away.'}
-        {status.kind === 'saving' && 'Saving…'}
-        {status.kind === 'saved' && 'Saved'}
-        {status.kind === 'error' && (
-          <>
-            {`Couldn't save: ${status.message}`}
-            <button type="button" className="edit-ctl" onClick={() => void save(resume)}>
-              Retry
-            </button>
-          </>
-        )}
-      </p>
-      </div>
-
-      <article className={resumeClass(resume)}>
-        <style>{DOCUMENT_CSS}</style>
-        <h1>
-          <EditableText value={resume.name} label="Name" onCommit={(v) => change({ ...resume, name: v })} />
-        </h1>
-        <p className={resume.targetTitle ? 'target' : 'target edit-only'}>
-          <EditableText
-            value={resume.targetTitle ?? ''}
-            label="Target title"
-            placeholder="+ Target title"
-            onCommit={(v) => change({ ...resume, targetTitle: v })}
-          />
-        </p>
-        <p className="contact">
-          {contactFields.map(([k, label], i) => {
-            const v = c[k] ?? '';
-            return (
-              <span key={k} className={v ? undefined : 'edit-only'}>
-                {v ? (i > firstFilled ? ' | ' : '') : ' '}
-                <EditableText
-                  value={v}
-                  label={label}
-                  placeholder={`+ ${label}`}
-                  onCommit={(nv) => change({ ...resume, contact: { ...c, [k]: nv } })}
-                />
-              </span>
-            );
-          })}
-        </p>
-
-        <section id="sec-summary" className={resume.summary ? undefined : 'edit-only'}>
-          <h2>Summary</h2>
-          <p>
-            <EditableText
-              multiline
-              value={resume.summary}
-              label="Summary"
-              placeholder="+ Add a summary"
-              render={marked}
-              onCommit={(v) => change({ ...resume, summary: v })}
-            />
-          </p>
-        </section>
-
+  const skillsSection = (
         <section id="sec-skills" className={resume.skills.length ? undefined : 'edit-only'}>
           <h2>Skills</h2>
           <p>
@@ -592,8 +511,9 @@ export default function EditableResume({
             </p>
           )}
         </section>
-
-        <section id="sec-experience">
+  );
+  const experienceSection = (
+        <section id="sec-experience" className={resume.experience.length ? undefined : 'edit-only'}>
           <h2>Experience</h2>
           {resume.experience.map((role, i) => (
             <div className={over === `r${i}` ? 'role drop-target' : 'role'} key={i} {...dragProps({ kind: 'role', index: i }, `r${i}`)}>
@@ -748,65 +668,65 @@ export default function EditableResume({
             }
           />
         </section>
-
-        {extraGroups(resume.extras).map((g) => (
-          <section key={g.section} className="sec-extra">
-            <h2>{g.section}</h2>
-            {g.items.map(({ entry: e, index: k }) => {
-              const all = resume.extras ?? [];
-              const set = (patch: Partial<Entry>) => change({ ...resume, extras: replaceAt(all, k, { ...e, ...patch }) });
-              return (
-                <div className="role" key={k}>
-                  <div className="role-line">
-                    <span className="role-title">
-                      <EditableText value={e.title} label={`${g.section} entry title`} onCommit={(v) => set({ title: v })} />
-                    </span>
-                    <span className="role-meta">
-                      <EditableText value={e.start} label={`${e.title} start date`} placeholder="+ Start" onCommit={(v) => set({ start: v })} />
-                      {e.start && e.end ? ' – ' : ' '}
-                      <EditableText value={e.end} label={`${e.title} end date`} placeholder="+ End" onCommit={(v) => set({ end: v })} />
-                    </span>
-                  </div>
-                  <div className={e.org ? 'role-line' : 'role-line edit-only'}>
-                    <span className="company">
-                      <EditableText value={e.org ?? ''} label={`${e.title} organisation or kind`} placeholder="+ Organisation" onCommit={(v) => set({ org: v })} />
-                    </span>
-                  </div>
-                  <ul>
-                    {e.bullets.map((b, j) => (
-                      <li key={j}>
-                        <EditableText
-                          multiline
-                          value={b}
-                          label={`Bullet ${j + 1}, ${e.title}`}
-                          render={marked}
-                          onCommit={(v) => set({ bullets: replaceAt(e.bullets, j, v) })}
-                        />
-                        <Ctl
-                          label="Delete bullet"
-                          disabled={e.bullets.length === 1}
-                          onClick={() => confirmRemove('bullet') && set({ bullets: removeAt(e.bullets, j) })}
-                        >
-                          ×
-                        </Ctl>
-                      </li>
-                    ))}
-                    <li className="edit-only">
-                      <AddText label="Add a bullet" multiline onAdd={(v) => set({ bullets: [...e.bullets, v] })} />
-                    </li>
-                  </ul>
-                  <Ctl
-                    label={`Delete ${e.title}`}
-                    onClick={() => confirmRemove('entry') && change({ ...resume, extras: removeAt(all, k) })}
-                  >
-                    Delete entry
-                  </Ctl>
-                </div>
-              );
-            })}
-          </section>
-        ))}
-
+  );
+  const extrasSection = extraGroups(resume.extras).map((g) => (
+      <section key={g.section} className="sec-extra">
+        <h2>{g.section}</h2>
+        {g.items.map(({ entry: e, index: k }) => {
+          const all = resume.extras ?? [];
+          const set = (patch: Partial<Entry>) => change({ ...resume, extras: replaceAt(all, k, { ...e, ...patch }) });
+          return (
+            <div className="role" key={k}>
+              <div className="role-line">
+                <span className="role-title">
+                  <EditableText value={e.title} label={`${g.section} entry title`} onCommit={(v) => set({ title: v })} />
+                </span>
+                <span className="role-meta">
+                  <EditableText value={e.start} label={`${e.title} start date`} placeholder="+ Start" onCommit={(v) => set({ start: v })} />
+                  {e.start && e.end ? ' – ' : ' '}
+                  <EditableText value={e.end} label={`${e.title} end date`} placeholder="+ End" onCommit={(v) => set({ end: v })} />
+                </span>
+              </div>
+              <div className={e.org ? 'role-line' : 'role-line edit-only'}>
+                <span className="company">
+                  <EditableText value={e.org ?? ''} label={`${e.title} organisation or kind`} placeholder="+ Organisation" onCommit={(v) => set({ org: v })} />
+                </span>
+              </div>
+              <ul>
+                {e.bullets.map((b, j) => (
+                  <li key={j}>
+                    <EditableText
+                      multiline
+                      value={b}
+                      label={`Bullet ${j + 1}, ${e.title}`}
+                      render={marked}
+                      onCommit={(v) => set({ bullets: replaceAt(e.bullets, j, v) })}
+                    />
+                    <Ctl
+                      label="Delete bullet"
+                      disabled={e.bullets.length === 1}
+                      onClick={() => confirmRemove('bullet') && set({ bullets: removeAt(e.bullets, j) })}
+                    >
+                      ×
+                    </Ctl>
+                  </li>
+                ))}
+                <li className="edit-only">
+                  <AddText label="Add a bullet" multiline onAdd={(v) => set({ bullets: [...e.bullets, v] })} />
+                </li>
+              </ul>
+              <Ctl
+                label={`Delete ${e.title}`}
+                onClick={() => confirmRemove('entry') && change({ ...resume, extras: removeAt(all, k) })}
+              >
+                Delete entry
+              </Ctl>
+            </div>
+          );
+        })}
+      </section>
+    ));
+  const educationSection = (
         <section id="sec-education" className={resume.education.length ? undefined : 'edit-only'}>
           <h2>Education</h2>
           {resume.education.map((e, i) => {
@@ -834,6 +754,105 @@ export default function EditableResume({
           })}
           <AddEducation onAdd={(e) => change({ ...resume, education: [...resume.education, e] })} />
         </section>
+  );
+
+  return (
+    <>
+      <div className="edit-toolbar edit-only">
+        <button type="button" className="edit-ctl" onClick={() => step(true)} disabled={past.current.length === 0} title="Undo (Ctrl+Z)">
+          ↶ Undo
+        </button>
+        <button type="button" className="edit-ctl" onClick={() => step(false)} disabled={future.current.length === 0} title="Redo (Ctrl+Shift+Z)">
+          ↷ Redo
+        </button>
+        <label className="edit-design">
+          Design{' '}
+          <select
+            className="edit-ctl"
+            value={resume.design ?? 'modern'}
+            onChange={(e) => change({ ...resume, design: e.target.value as Design })}
+          >
+            {DESIGNS.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      <p className="edit-status" aria-live="polite">
+        {status.kind === 'idle' && 'Click any text to edit it. Drag ⠿ to reorder. Changes save when you click away.'}
+        {status.kind === 'saving' && 'Saving…'}
+        {status.kind === 'saved' && 'Saved'}
+        {status.kind === 'error' && (
+          <>
+            {`Couldn't save: ${status.message}`}
+            <button type="button" className="edit-ctl" onClick={() => void save(resume)}>
+              Retry
+            </button>
+          </>
+        )}
+      </p>
+      </div>
+
+      <article className={resumeClass(resume)}>
+        <style>{DOCUMENT_CSS}</style>
+        <h1>
+          <EditableText value={resume.name} label="Name" onCommit={(v) => change({ ...resume, name: v })} />
+        </h1>
+        <p className={resume.targetTitle ? 'target' : 'target edit-only'}>
+          <EditableText
+            value={resume.targetTitle ?? ''}
+            label="Target title"
+            placeholder="+ Target title"
+            onCommit={(v) => change({ ...resume, targetTitle: v })}
+          />
+        </p>
+        <p className="contact">
+          {contactFields.map(([k, label], i) => {
+            const v = c[k] ?? '';
+            return (
+              <span key={k} className={v ? undefined : 'edit-only'}>
+                {v ? (i > firstFilled ? ' | ' : '') : ' '}
+                <EditableText
+                  value={v}
+                  label={label}
+                  placeholder={`+ ${label}`}
+                  onCommit={(nv) => change({ ...resume, contact: { ...c, [k]: nv } })}
+                />
+              </span>
+            );
+          })}
+        </p>
+
+        <section id="sec-summary" className={resume.summary ? undefined : 'edit-only'}>
+          <h2>Summary</h2>
+          <p>
+            <EditableText
+              multiline
+              value={resume.summary}
+              label="Summary"
+              placeholder="+ Add a summary"
+              render={marked}
+              onCommit={(v) => change({ ...resume, summary: v })}
+            />
+          </p>
+        </section>
+
+        {resume.sectionOrder === 'education-first' ? (
+          <>
+            {educationSection}
+            {skillsSection}
+            {extrasSection}
+            {experienceSection}
+          </>
+        ) : (
+          <>
+            {skillsSection}
+            {experienceSection}
+            {extrasSection}
+            {educationSection}
+          </>
+        )}
 
         <section id="sec-certifications" className={certs.length ? undefined : 'edit-only'}>
           <h2>Certifications</h2>

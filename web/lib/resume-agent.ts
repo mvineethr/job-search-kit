@@ -19,9 +19,10 @@ export type Loc =
   | { s: 'bullet'; role: string }
   | { s: 'xbullet'; entry: string }
   | { s: 'role'; role: string }
-  | { s: 'entry'; entry: string };
+  | { s: 'entry'; entry: string }
+  | { s: 'sections'; order: 'education-first' | 'standard' };
 
-export type EditKind = 'cut' | 'rewrite' | 'merge' | 'move' | 'add';
+export type EditKind = 'cut' | 'rewrite' | 'merge' | 'move' | 'add' | 'order';
 
 export type AgentEdit = {
   kind: EditKind;
@@ -37,9 +38,10 @@ export type AgentEdit = {
   why: string;
 };
 
-export type ChatTurn = { who: 'me' | 'ai'; text: string };
+/** `re` is the question a person's line answers. It is the model's wording, so it never counts as their words. */
+export type ChatTurn = { who: 'me' | 'ai'; text: string; re?: string };
 
-export type AgentReply = { read: string; reply: string; edits: AgentEdit[]; dropped: number };
+export type AgentReply = { read: string; reply: string; asks: string[]; edits: AgentEdit[]; dropped: number };
 
 export const MAX_TURN_CHARS = 1500;
 export const MAX_NOTES_CHARS = 2000;
@@ -67,7 +69,7 @@ export function estimatePages(r: Resume): number {
   const section = 2; // heading + spacing
   if (r.summary.trim()) lines += section + linesOf(r.summary);
   if (r.skills.length) lines += section + linesOf(r.skills.join(', ')) + (r.workingKnowledge?.length ? 1 : 0);
-  lines += section;
+  if (r.experience.length) lines += section;
   for (const role of r.experience) lines += 2.6 + role.bullets.reduce((n, b) => n + linesOf(b), 0);
   const groups = new Set((r.extras ?? []).map((e) => e.section));
   lines += groups.size * section;
@@ -77,10 +79,39 @@ export function estimatePages(r: Resume): number {
   return Math.round((lines / LINES_PER_PAGE) * 10) / 10;
 }
 
+export type Stage = 'student' | 'new grad' | 'no work history yet' | 'early career' | 'mid career' | 'long career';
+
+/** The latest year in the education lines, and whether one is still under way ("Expected 2027", a future year, "Present"). */
+function schooling(r: Resume, today: Date): { last: number | null; studying: boolean } {
+  let last: number | null = null;
+  let studying = false;
+  for (const e of r.education) {
+    const y = e.year ?? '';
+    const years = (y.match(/\b(19|20)\d{2}\b/g) ?? []).map(Number);
+    if (years.length) last = Math.max(last ?? 0, ...years);
+    if (/expected|present|current|ongoing|anticipated/i.test(y) || years.some((n) => n > today.getUTCFullYear())) studying = true;
+  }
+  return { last, studying };
+}
+
+/**
+ * Where the person is, from the dates alone: the model gets it as a fact and confirms or
+ * corrects it from what the person says (a career switch, a return to work).
+ */
+export function careerStage(r: Resume, today = new Date()): Stage {
+  const years = careerYears(r, today);
+  const school = schooling(r, today);
+  if (school.studying) return 'student';
+  const sinceSchool = school.last === null ? null : today.getUTCFullYear() - school.last;
+  if (sinceSchool !== null && sinceSchool <= 1 && (years === null || years < 2)) return 'new grad';
+  if (!r.experience.length) return 'no work history yet';
+  if (years === null || years < 3) return 'early career';
+  return years >= 10 ? 'long career' : 'mid career';
+}
+
 /** The usual advice: one page under ten years of work, two from ten years on. */
 export function suggestPages(r: Resume, today = new Date()): 1 | 2 {
-  const years = careerYears(r, today);
-  return years !== null && years >= 10 ? 2 : 1;
+  return careerStage(r, today) === 'long career' ? 2 : 1;
 }
 
 /** Lines to lose to reach the goal; 0 when it already fits. */
@@ -98,10 +129,11 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 export function labelledResume(r: Resume): string {
   const out: string[] = [];
   out.push(`NAME: ${r.name}${r.targetTitle ? ` (${r.targetTitle})` : ''}`);
+  out.push(`SECTION ORDER: ${r.sectionOrder === 'education-first' ? 'education-first (Education, Skills, Projects, Experience)' : 'standard (Skills, Experience, Projects, Education)'}`);
   out.push(`[S] SUMMARY: ${r.summary.trim() || '(none)'}`);
   out.push(`SKILLS: ${r.skills.map((s, i) => `[K${i}] ${s}`).join(', ') || '(none)'}`);
   if (r.workingKnowledge?.length) out.push(`WORKING KNOWLEDGE (fixed, do not edit): ${r.workingKnowledge.join(', ')}`);
-  out.push('EXPERIENCE:');
+  out.push(r.experience.length ? 'EXPERIENCE:' : 'EXPERIENCE: (no jobs yet)');
   r.experience.forEach((role, i) => {
     out.push(`[R${i}] ${role.title} at ${role.company}${span(role.start, role.end)}`);
     role.bullets.forEach((b, j) => out.push(`  [R${i}.${j}] (${linesOf(b)} line${linesOf(b) > 1 ? 's' : ''}) ${b}`));
@@ -124,10 +156,14 @@ export type AgentInput = {
   target: 1 | 2;
   posting?: string;
   targetRole?: string;
+  /** What the person picked on their profile: years of experience, where they are in the search. */
+  profile?: { years?: string | null; status?: string | null };
   notes?: string;
   chat: ChatTurn[];
   today?: Date;
 };
+
+const re = (t: ChatTurn) => (t.re ? ` (answering your question "${clip(t.re, 200)}")` : '');
 
 /** The user message for core/resume-agent.md. */
 export function agentMessage(x: AgentInput): string {
@@ -141,15 +177,17 @@ export function agentMessage(x: AgentInput): string {
     `PAGES NOW: about ${x.pagesNow.toFixed(1)}`,
     `PAGE GOAL: ${x.target}`,
     `LINES TO CUT: ${linesOver(x.pagesNow, x.target)}`,
+    `STAGE (from the dates): ${careerStage(x.resume, x.today ?? new Date())}`,
+    `PROFILE: years of experience ${x.profile?.years || '(not given)'}; search ${x.profile?.status || '(not given)'}`,
     `TARGET ROLE: ${x.targetRole?.trim() || '(not given)'}`,
     `JOB POSTING:\n${x.posting?.trim() ? clip(x.posting.trim(), MAX_POSTING_CHARS) : '(none)'}`,
     `ABOUT ME:\n${x.notes?.trim() ? clip(x.notes.trim(), MAX_NOTES_CHARS) : '(nothing)'}`,
     '',
     `RÉSUMÉ:\n${labelledResume(x.resume)}`,
     '',
-    `CONVERSATION SO FAR:\n${history.length ? history.map((t) => `${t.who === 'me' ? 'ME' : 'YOU'}: ${clip(t.text, MAX_TURN_CHARS)}`).join('\n') : '(none)'}`,
+    `CONVERSATION SO FAR:\n${history.length ? history.map((t) => `${t.who === 'me' ? `ME${re(t)}` : 'YOU'}: ${clip(t.text, MAX_TURN_CHARS)}`).join('\n') : '(none)'}`,
     '',
-    `MY REQUEST:\n${request ? clip(request, MAX_TURN_CHARS) : `First look: tell me what you read, then fit it to ${x.target} ${x.target === 1 ? 'page' : 'pages'}.`}`,
+    `MY REQUEST${last && request ? re(last) : ''}:\n${request ? clip(request, MAX_TURN_CHARS) : `First look: tell me what you read, then fit it to ${x.target} ${x.target === 1 ? 'page' : 'pages'}.`}`,
   ].join('\n');
 }
 
@@ -257,7 +295,7 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
     if (!left.has(k)) left.set(k, x.s === 'bullet' ? r.experience[x.i].bullets.length : r.extras![x.i].bullets.length);
     return k;
   };
-  let rolesLeft = r.experience.length;
+  let itemsLeft = r.experience.length + (r.extras?.length ?? 0); // a résumé keeps one role or entry
   const edits: AgentEdit[] = [];
   let dropped = 0;
 
@@ -299,6 +337,13 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
       return { kind, at, before, after: text, where, why };
     }
 
+    if (kind === 'order') {
+      const order = clean(e.order).toLowerCase() === 'education-first' ? 'education-first' : clean(e.order).toLowerCase() === 'standard' ? 'standard' : null;
+      if (!order || used.has('order') || order === (r.sectionOrder ?? 'standard')) return null;
+      used.add('order');
+      return { kind, at: { s: 'sections', order }, before: [], after: '', where: 'Section order', why };
+    }
+
     const x = parseId(r, e.id);
     if (!x) return null;
 
@@ -320,9 +365,9 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
 
     if (kind === 'cut') {
       if (x.s === 'summary' && !r.summary.trim()) return null;
-      if (x.s === 'role') {
-        if (rolesLeft <= 1) return null;
-        rolesLeft--;
+      if (x.s === 'role' || x.s === 'entry') {
+        if (itemsLeft <= 1) return null;
+        itemsLeft--;
       }
       if (x.s === 'bullet' || x.s === 'xbullet') {
         const k = bulletsLeft(x);
@@ -352,7 +397,8 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
     return null;
   }
 
-  return { read: clean(out.read).slice(0, 800), reply: clean(out.reply).slice(0, 1500), edits, dropped };
+  const asks = (Array.isArray(out.asks) ? out.asks : []).map(clean).filter(Boolean).slice(0, 3).map((q) => q.slice(0, 200));
+  return { read: clean(out.read).slice(0, 800), reply: clean(out.reply).slice(0, 1500), asks, edits, dropped };
 }
 
 /* ---------------- applying ---------------- */
@@ -383,7 +429,14 @@ function withBullets(r: Resume, at: Loc, f: (bullets: string[]) => string[] | nu
  */
 export function applyAgentEdit(r: Resume, e: AgentEdit): Resume | null {
   const { at } = e;
+  const items = r.experience.length + (r.extras?.length ?? 0);
   switch (e.kind) {
+    case 'order': {
+      if (at.s !== 'sections') return null;
+      const next: Resume = { ...r, sectionOrder: 'education-first' };
+      if (at.order === 'standard') delete next.sectionOrder;
+      return next;
+    }
     case 'cut':
       if (at.s === 'summary') return same(r.summary, e.before[0]) ? { ...r, summary: '' } : null;
       if (at.s === 'skill') {
@@ -401,13 +454,13 @@ export function applyAgentEdit(r: Resume, e: AgentEdit): Resume | null {
       }
       if (at.s === 'role') {
         const i = r.experience.findIndex((x) => roleKey(x) === at.role);
-        if (i < 0 || r.experience.length <= 1) return null;
+        if (i < 0 || items <= 1) return null;
         return { ...r, experience: r.experience.filter((_, k) => k !== i) };
       }
       if (at.s === 'entry') {
         const xs = r.extras ?? [];
         const i = xs.findIndex((x) => entryKey(x) === at.entry);
-        if (i < 0) return null;
+        if (i < 0 || items <= 1) return null;
         const left = xs.filter((_, k) => k !== i);
         const next: Resume = { ...r, extras: left };
         if (!left.length) delete next.extras;

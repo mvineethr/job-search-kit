@@ -601,3 +601,5 @@ a.bento-tile:hover{box-shadow:var(--shadow-md); border-color:var(--border-strong
 .agent-me{align-self:flex-end; max-width:90%; padding:var(--s-2) var(--s-3); border-radius:var(--r-md); background:var(--accent-subtle); color:var(--text); white-space:pre-wrap}
 .agent-ai{gap:var(--s-2)}
 .agent-read{color:var(--text-muted); border-left:2px solid var(--accent); padding-left:var(--s-3)}
+.agent-q{text-align:left; white-space:normal; align-self:flex-start}
+.agent-re{display:block; font-size:var(--text-xs); color:var(--text-muted); margin-bottom:var(--s-1)}

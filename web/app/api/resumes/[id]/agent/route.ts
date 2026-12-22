@@ -55,15 +55,25 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const chat: ChatTurn[] = (Array.isArray(body.chat) ? body.chat : [])
     .filter((t): t is ChatTurn => (t?.who === 'me' || t?.who === 'ai') && typeof t?.text === 'string' && t.text.trim() !== '')
     .slice(-12)
-    .map((t) => ({ who: t.who, text: t.text.trim().slice(0, MAX_TURN_CHARS) }));
+    .map((t) => ({
+      who: t.who,
+      text: t.text.trim().slice(0, MAX_TURN_CHARS),
+      ...(t.who === 'me' && typeof t.re === 'string' && t.re.trim() ? { re: t.re.trim().slice(0, 200) } : {}),
+    }));
 
   await ensureSchema();
   const rows = (await sql()`
-    SELECT r.job_id, j.description, p.target_role
+    SELECT r.job_id, j.description, p.target_role, p.years_experience, p.search_status
     FROM resumes r
     LEFT JOIN jobs j ON j.id = r.job_id AND j.sid = ${sid}
     LEFT JOIN profiles p ON p.sid = ${sid}
-    WHERE r.id = ${id} AND r.sid = ${sid}`) as unknown as { job_id: string | null; description: string | null; target_role: string | null }[];
+    WHERE r.id = ${id} AND r.sid = ${sid}`) as unknown as {
+    job_id: string | null;
+    description: string | null;
+    target_role: string | null;
+    years_experience: string | null;
+    search_status: string | null;
+  }[];
   if (!rows[0]) return Response.json({ error: 'That résumé was not found.' }, { status: 404 });
   // A tailored copy is fitted to its own job; a master may be given a posting to aim at.
   const posting = rows[0].description ?? text(body.posting, MAX_POSTING_CHARS);
@@ -74,7 +84,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       messages: [
         {
           role: 'user',
-          content: agentMessage({ resume, pagesNow, target, posting, targetRole: rows[0].target_role ?? '', notes, chat }),
+          content: agentMessage({ resume, pagesNow, target, posting, targetRole: rows[0].target_role ?? '',
+            profile: { years: rows[0].years_experience, status: rows[0].search_status },
+            notes,
+            chat,
+          }),
         },
       ],
     });

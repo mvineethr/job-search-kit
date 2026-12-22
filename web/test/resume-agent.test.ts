@@ -12,7 +12,10 @@ import {
   parseId,
   personWords,
   suggestPages,
+  careerStage,
 } from '@/lib/resume-agent';
+import { renderResumeBody } from '@/lib/render-resume';
+import { resumeDocumentXml } from '@/lib/docx';
 
 const priya = ResumeSchema.parse(priyaJson);
 const today = new Date('2026-12-22');
@@ -249,5 +252,75 @@ describe('applyAgentEdits', () => {
     const { resume } = applyAgentEdits(long, edits);
     expect(resume.experience).toHaveLength(2);
     expect(resume.certifications).toBeUndefined();
+  });
+});
+
+describe('who it is helping', () => {
+  const student: Resume = ResumeSchema.parse({
+    name: 'Sam Lee',
+    contact: {},
+    experience: [],
+    education: [{ degree: 'B.S. Biology', school: 'State University', year: 'Expected May 2027' }],
+    extras: [{ section: 'Projects', title: 'Soil Microbe Study', org: 'Capstone project', bullets: ['Collected and cultured soil samples from 12 sites.'] }],
+  });
+
+  it('accepts a résumé with no jobs when it has an entry, and rejects one with neither', () => {
+    expect(student.experience).toEqual([]);
+    expect(ResumeSchema.safeParse({ ...student, extras: [] }).success).toBe(false);
+  });
+
+  it('reads the stage from the dates', () => {
+    expect(careerStage(student, today)).toBe('student');
+    expect(careerStage({ ...student, education: [{ degree: 'B.S.', school: 'X', year: '2026' }] }, today)).toBe('new grad');
+    expect(careerStage({ ...student, education: [{ degree: 'B.S.', school: 'X', year: '2019' }] }, today)).toBe('no work history yet');
+    expect(careerStage(priya, today)).toBe('mid career');
+    expect(careerStage(long, today)).toBe('long career');
+  });
+
+  it('tells the model the stage, the profile and the section order', () => {
+    const m = agentMessage({ resume: student, pagesNow: 0.5, target: 1, chat: [], profile: { years: '0', status: 'Just starting' }, today });
+    expect(m).toContain('STAGE (from the dates): student');
+    expect(m).toContain('PROFILE: years of experience 0; search Just starting');
+    expect(m).toContain('SECTION ORDER: standard');
+    expect(m).toContain('EXPERIENCE: (no jobs yet)');
+  });
+
+  it('keeps an order change and applies it; never cuts the only entry', () => {
+    const out = keepAgentEdits(
+      student,
+      { asks: ['What tools did you use in the lab?', ''], edits: [{ do: 'order', order: 'education-first' }, { do: 'cut', id: 'X0' }, { do: 'order', order: 'standard' }] },
+      '',
+      today,
+    );
+    expect(out.asks).toEqual(['What tools did you use in the lab?']);
+    expect(out.edits.map((e) => e.kind)).toEqual(['order']);
+    const { resume } = applyAgentEdits(student, out.edits);
+    expect(resume.sectionOrder).toBe('education-first');
+  });
+
+  it("names the question a line answers, but the question never counts as the person's words", () => {
+    const chat = [
+      { who: 'ai' as const, text: 'Question: Did you use Python?' },
+      { who: 'me' as const, text: 'no, only Excel', re: 'Did you use Python?' },
+    ];
+    expect(personWords('', chat)).toBe('no, only Excel');
+    expect(agentMessage({ resume: student, pagesNow: 0.5, target: 1, chat, today })).toContain('MY REQUEST (answering your question "Did you use Python?"):\nno, only Excel');
+  });
+});
+
+describe('section order in the exports', () => {
+  it('puts Education first for education-first, in the PDF and the Word file', () => {
+    const r = { ...long, sectionOrder: 'education-first' as const, extras: [{ section: 'Projects' as const, title: 'Home lab', start: '', end: '', bullets: ['Ran a Proxmox cluster.'] }] };
+    const html = renderResumeBody(r);
+    const at = (h: string) => html.indexOf(`<h2>${h}</h2>`);
+    expect(at('Education')).toBeLessThan(at('Skills'));
+    expect(at('Projects')).toBeLessThan(at('Experience'));
+    const std = renderResumeBody({ ...r, sectionOrder: undefined });
+    expect(std.indexOf('<h2>Experience</h2>')).toBeLessThan(std.indexOf('<h2>Education</h2>'));
+    const doc = resumeDocumentXml(r);
+    expect(doc.indexOf('>Education<')).toBeLessThan(doc.indexOf('>Experience<'));
+  });
+  it('drops the Experience heading when there are no jobs', () => {
+    expect(renderResumeBody({ ...long, experience: [], extras: [{ section: 'Projects' as const, title: 'Lab', start: '', end: '', bullets: ['Did it.'] }] })).not.toContain('<h2>Experience</h2>');
   });
 });
