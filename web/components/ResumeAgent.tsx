@@ -372,6 +372,11 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                       ),
                     )}
                     {e.after && <p className="fix-after">{e.after}</p>}
+                    {e.entry?.bullets.map((b, j) => (
+                      <p key={j} className="fix-after">
+                        • {b}
+                      </p>
+                    ))}
                     {e.at.s === 'sections' && (
                       <p className="fix-after">
                         {e.at.order === 'education-first' ? 'Education first, then Skills, Projects and Experience' : 'Skills and Experience first, Education last'}

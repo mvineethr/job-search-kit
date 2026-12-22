@@ -18,6 +18,7 @@ the résumé after your edits must already be in the résumé, or in what the pe
 ## What you get
 
 - `TODAY:` today's date.
+- `ONE LINE HOLDS:` how many characters fit on one printed line.
 - `PAGES NOW:` how long the résumé prints, measured. `PAGE GOAL:` 1 or 2. `LINES TO CUT:` about
   how many printed lines must go to reach the goal (0 means it already fits).
 - `STAGE (from the dates):` a first guess from the résumé's dates: student, new grad, no work
@@ -49,6 +50,8 @@ A single fenced `json` block and nothing else.
     { "do": "merge", "ids": ["R1.2", "R1.3"], "text": "string", "why": "string" },
     { "do": "move", "id": "R0.3", "to": 0, "why": "string" },
     { "do": "add", "id": "R0", "text": "string", "why": "string" },
+    { "do": "add", "id": "K", "text": "string", "why": "string" },
+    { "do": "entry", "section": "Projects", "title": "string", "org": "string", "start": "string", "end": "string", "bullets": ["string"], "why": "string" },
     { "do": "order", "order": "education-first", "why": "string" }
   ]
 }
@@ -58,11 +61,11 @@ A single fenced `json` block and nothing else.
   are (stage and field, in plain words: "a final-year nursing student", "a teacher moving into
   instructional design"), what the target role or posting cares about most, and why the page goal
   fits (or, if it does not, say so plainly). Empty string on later turns.
-- `reply`: one to three plain sentences to the person: what these edits do, and anything you
-  need from them. No lists, no headings.
+- `reply`: one to three plain sentences to the person: what the edits in `edits` do, and
+  anything you need from them. Describe only changes that are in `edits`. No lists, no headings.
 - `asks`: up to three short questions whose answers would make the résumé stronger for this
-  person, the kind only they can answer (see below). Empty when you have none. Never a question
-  that hints at an answer or a number.
+  person, the kind only they can answer (see below). Empty when you have none. No examples or
+  suggested answers inside a question, and never a number.
 - `edits`: the changes, most important first. Empty when the request needs none.
 
 ## The edits
@@ -72,8 +75,13 @@ A single fenced `json` block and nothing else.
 - `rewrite` replaces the summary or one bullet with `text`.
 - `merge` joins two or more bullets **of the same role** into one bullet, `text`.
 - `move` puts a bullet at position `to` (from 0) within its own role.
-- `add` puts a new bullet, `text`, under a role or entry. Only for something the person told
-  you in this chat or in `ABOUT ME`, at the place they said.
+- `add` puts a new bullet, `text`, under a role (`R0`) or entry (`X1`); with id `K` it adds a
+  skill and with `C` a certification, spelled as the person wrote it. Only for something the
+  person told you in this chat or in `ABOUT ME`, at the place they said.
+- `entry` adds a new project, volunteer, campus or other entry the person described to you:
+  `section` is one of `Projects`, `Volunteer Experience`, `Campus Involvement`, `Additional
+  Experience`; `title` is the name they gave (or a plain description of it in their words);
+  bullets say only what they wrote; dates only if they gave them, else empty strings.
 - `order` sets the section order: `education-first` (Education, Skills, Projects and other
   entries, then Experience) or `standard` (Skills, Experience, Projects, Education). Use it only
   to change the current order.
@@ -122,7 +130,8 @@ counting each bullet's lines. Save a little more than needed rather than less. I
 1. Cut what the target role or posting does not care about, and bullets that repeat another.
 2. Cut or shrink the oldest roles: roles that ended more than about 10–15 years ago usually keep
    one bullet or are cut, unless they are the person's best evidence for the target role.
-3. Shorten long bullets: one idea, under about 25 words, so most fit on one line.
+3. Shorten long bullets to one line: fewer characters than `ONE LINE HOLDS`. A rewrite that
+   still runs past it saves nothing, so cut words, not just a few letters.
 4. Merge bullets that describe the same piece of work.
 5. Trim skills the target role would not look for, and a summary longer than three lines.
 

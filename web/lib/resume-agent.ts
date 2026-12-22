@@ -1,6 +1,6 @@
-import { METRIC_NEEDED, type Resume } from './resume-schema';
+import { METRIC_NEEDED, type Entry, type Resume } from './resume-schema';
 import { addsNothing, badHoles, careerYears } from './review-fixes';
-import { evidenceFor, roleKey, saysMostly } from './resume-addition';
+import { evidenceFor, keepAddition, roleKey, saysMostly } from './resume-addition';
 import { sourceText } from './verify-tailoring';
 
 /**
@@ -33,6 +33,8 @@ export type AgentEdit = {
   after: string;
   /** For a move: the bullet's new position in its role, from 0. */
   to?: number;
+  /** For an added project, volunteer or campus entry: the whole entry, checked like "Add something else". */
+  entry?: Entry;
   /** Where it is, in words: "Senior SRE · Meridian Freight". */
   where: string;
   why: string;
@@ -56,7 +58,7 @@ const MAX_EDITS = 30;
  * text block holds about 45 lines of about 95 characters (bullets lose their indent).
  */
 export const LINES_PER_PAGE = 45;
-const CHARS_PER_LINE = 95;
+export const CHARS_PER_LINE = 90; // measured: about 95 fit in Modern at 7.16in, so 90 leaves room
 
 export const linesOf = (s: string) => Math.max(1, Math.ceil(s.length / CHARS_PER_LINE));
 
@@ -177,6 +179,7 @@ export function agentMessage(x: AgentInput): string {
     `PAGES NOW: about ${x.pagesNow.toFixed(1)}`,
     `PAGE GOAL: ${x.target}`,
     `LINES TO CUT: ${linesOver(x.pagesNow, x.target)}`,
+    `ONE LINE HOLDS: about ${CHARS_PER_LINE} characters`,
     `STAGE (from the dates): ${careerStage(x.resume, x.today ?? new Date())}`,
     `PROFILE: years of experience ${x.profile?.years || '(not given)'}; search ${x.profile?.status || '(not given)'}`,
     `TARGET ROLE: ${x.targetRole?.trim() || '(not given)'}`,
@@ -251,7 +254,7 @@ function locOf(r: Resume, x: Ref): { at: Loc; where: string; line: string } {
     case 'entry':
     case 'xbullet': {
       const e = r.extras![x.i];
-      const where = `${e.section} · ${e.title}`;
+      const where = `${e.section} · ${e.title}${e.org ? `, ${e.org}` : ''}`;
       return x.s === 'entry'
         ? { at: { s: 'entry', entry: entryKey(e) }, where, line: e.title }
         : { at: { s: 'xbullet', entry: entryKey(e) }, where, line: e.bullets[x.j] };
@@ -306,7 +309,7 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
       dropped++;
       continue;
     }
-    const kind = clean(e?.do).toLowerCase() as EditKind;
+    const kind = clean(e?.do).toLowerCase() as EditKind | 'entry';
     const why = clean(e?.why).slice(0, 300);
     const text = clean(e?.text);
     const kept = keepOne(kind, e, text, why);
@@ -321,7 +324,7 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
     return true;
   }
 
-  function keepOne(kind: EditKind, e: Record<string, unknown>, text: string, why: string): AgentEdit | null {
+  function keepOne(kind: EditKind | 'entry', e: Record<string, unknown>, text: string, why: string): AgentEdit | null {
     if (kind === 'merge') {
       const refs = (Array.isArray(e.ids) ? e.ids : []).map((id) => parseId(r, id));
       if (refs.length < 2 || refs.some((x) => !x || (x.s !== 'bullet' && x.s !== 'xbullet'))) return null;
@@ -342,6 +345,22 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
       if (!order || used.has('order') || order === (r.sectionOrder ?? 'standard')) return null;
       used.add('order');
       return { kind, at: { s: 'sections', order }, before: [], after: '', where: 'Section order', why };
+    }
+
+    // New skills, certifications and entries come only from the person's words, checked as in "Add something else".
+    if (kind === 'add' && /^\[?[KC]\]?$/i.test(clean(e.id))) {
+      const skill = /k/i.test(clean(e.id));
+      const kept = keepAddition(r, words, skill ? { skills: [text] } : { certifications: [text] });
+      const after = (skill ? kept.skills : kept.certifications)[0];
+      if (!after || used.has(`add:${after.toLowerCase()}`)) return null;
+      used.add(`add:${after.toLowerCase()}`);
+      return { kind, at: { s: skill ? 'skill' : 'cert' }, before: [], after, where: skill ? 'Skills' : 'Certifications', why };
+    }
+    if (kind === 'entry') {
+      const entry = keepAddition(r, words, { entries: [e] }).entries[0];
+      if (!entry || used.has(`entry:${entryKey(entry)}`)) return null;
+      used.add(`entry:${entryKey(entry)}`);
+      return { kind: 'add', at: { s: 'entry', entry: entryKey(entry) }, before: [], after: entry.title, entry, where: entry.section, why };
     }
 
     const x = parseId(r, e.id);
@@ -492,6 +511,15 @@ export function applyAgentEdit(r: Resume, e: AgentEdit): Resume | null {
         return rest;
       });
     case 'add':
+      if (at.s === 'skill') return r.skills.some((x) => same(x, e.after)) ? null : { ...r, skills: [...r.skills, e.after] };
+      if (at.s === 'cert') {
+        const cs = r.certifications ?? [];
+        return cs.some((x) => same(x, e.after)) ? null : { ...r, certifications: [...cs, e.after] };
+      }
+      if (at.s === 'entry') {
+        if (!e.entry || (r.extras ?? []).some((x) => entryKey(x) === at.entry)) return null;
+        return { ...r, extras: [...(r.extras ?? []), e.entry] };
+      }
       return withBullets(r, at, (bs) => (bs.some((b) => same(b, e.after)) ? null : [...bs, e.after]));
   }
 }

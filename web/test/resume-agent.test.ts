@@ -324,3 +324,28 @@ describe('section order in the exports', () => {
     expect(renderResumeBody({ ...long, experience: [], extras: [{ section: 'Projects' as const, title: 'Lab', start: '', end: '', bullets: ['Did it.'] }] })).not.toContain('<h2>Experience</h2>');
   });
 });
+
+describe('adding from the person\'s words', () => {
+  it('adds a skill, a certification and a new entry only when the person wrote them', () => {
+    const words = 'I know C++. In my Systems Programming class I wrote a small Unix shell in C++ that runs commands and pipes.';
+    const out = keepAgentEdits(
+      priya,
+      {
+        edits: [
+          { do: 'add', id: 'K', text: 'C++' },
+          { do: 'add', id: 'K', text: 'Rust' },
+          { do: 'add', id: 'C', text: 'AWS Certified Developer' },
+          { do: 'entry', section: 'Projects', title: 'Unix shell', org: 'Systems Programming class', start: '', end: '', bullets: ['Wrote a small Unix shell in C++ that runs commands and pipes.'] },
+          { do: 'entry', section: 'Projects', title: 'Kernel module', bullets: ['Wrote a Linux kernel module.'] },
+        ],
+      },
+      words,
+      today,
+    );
+    expect(out.edits.map((e) => `${e.at.s}:${e.after}`)).toEqual(['skill:C++', 'entry:Unix shell']);
+    const { resume, applied } = applyAgentEdits(priya, out.edits);
+    expect(applied).toEqual([true, true]);
+    expect(resume.skills).toContain('C++');
+    expect(resume.extras?.[0]).toMatchObject({ section: 'Projects', title: 'Unix shell' });
+  });
+});
