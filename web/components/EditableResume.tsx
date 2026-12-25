@@ -276,11 +276,14 @@ function AddEducation({ onAdd }: { onAdd: (e: Education) => void }) {
 export default function EditableResume({
   id,
   initial,
+  version,
   flags: initialFlags,
   openAdd = false,
 }: {
   id: string;
   initial: Resume;
+  /** updated_at the page was rendered from; each save must match it, so a stale tab can't overwrite. */
+  version?: string;
   flags: string[];
   openAdd?: boolean;
 }) {
@@ -290,6 +293,7 @@ export default function EditableResume({
   const [status, setStatus] = useState<Status>({ kind: 'idle' });
   const inFlight = useRef(false);
   const queued = useRef<Resume | null>(null);
+  const base = useRef(version);
 
   async function save(next: Resume) {
     if (inFlight.current) {
@@ -302,13 +306,14 @@ export default function EditableResume({
       const res = await fetch(`/api/resumes/${id}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ content: next }),
+        body: JSON.stringify({ content: next, base: base.current }),
       });
       const data = await res.json().catch(() => ({}));
       if (!(res.ok && data.ok === true)) {
         // a proxy redirect to /agree or /login answers 200 HTML, so ok alone isn't proof of a save
         setStatus({ kind: 'error', message: data.error ?? (res.redirected ? 'Sign in again to save.' : "That change couldn't be saved.") });
       } else {
+        base.current = data.updatedAt;
         setFlags(data.unsupportedNumbers ?? []);
         setStatus({ kind: 'saved' });
         router.refresh(); // side panels (missing numbers, filler phrases) read the saved text
