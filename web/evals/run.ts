@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { parseArgs } from 'node:util';
 import { loadPrompt, PROMPT_EFFORT } from '../lib/prompts';
-import { completeText, pickConfig } from '../lib/provider';
+import { completeText, pickConfig, resolveModel } from '../lib/provider';
 import { loadFixtures } from './fixtures';
 import { PROMPTS, type PromptName } from './registry';
 import { summarize, type RunRecord, type Meta } from './summary';
@@ -39,8 +39,11 @@ async function main() {
   const fixtures = loadFixtures().filter((f) => !only || only.includes(f.slug));
   if (only && fixtures.length !== only.length) throw new Error(`Unknown fixture in --only: ${only.join(', ')}`);
 
-  const primary = pickConfig('primary')!;
-  const fast = pickConfig('fast') ?? primary;
+  const picked = pickConfig('primary')!;
+  const pickedFast = pickConfig('fast') ?? picked;
+  // Claude names like latest:sonnet become the model that will actually answer, for the record.
+  const primary = picked.kind === 'claude' ? { ...picked, model: await resolveModel(picked.model) } : picked;
+  const fast = pickedFast.kind === 'claude' ? { ...pickedFast, model: await resolveModel(pickedFast.model) } : pickedFast;
   const calls = names.length * fixtures.length * runs;
   // Model names only — never keys.
   console.log(`${names.length} prompts × ${fixtures.length} fixtures × ${runs} runs = ${calls} calls`);

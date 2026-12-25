@@ -8,6 +8,12 @@ Measures `core/*.md` prompt changes on 12 fictional résumé + job pairs. See
     npm run eval -- --label v2-tailor --prompts tailor --only junior,senior --runs 1
     npm run eval:compare -- evals/runs/<baseline> evals/runs/<new>
 
+Kimi against Claude, from one .env.local holding both keys (PowerShell: `$env:AI_PROVIDER='moonshot'`):
+
+    AI_PROVIDER=moonshot npm run eval -- --label kimi --runs 1
+    npm run eval -- --label claude --runs 1
+    npm run eval:compare -- evals/runs/<kimi> evals/runs/<claude>
+
 - Without `--yes`, `npm run eval` waits for Enter before the first call.
 - Hard gates (anything invented, a planted trap claimed, unparseable output) fail a version outright.
 - Every other metric is shown as before → after for you to weigh.
