@@ -37,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (raw.length > MAX_EDIT_BYTES + MAX_POSTING_CHARS * 2 + MAX_TURN_CHARS * 24) {
     return Response.json({ error: 'That is too long.' }, { status: 413 });
   }
-  let body: { resume?: unknown; pages?: unknown; target?: unknown; notes?: unknown; posting?: unknown; chat?: unknown };
+  let body: { resume?: unknown; pages?: unknown; target?: unknown; notes?: unknown; posting?: unknown; jobId?: unknown; chat?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -75,8 +75,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     search_status: string | null;
   }[];
   if (!rows[0]) return Response.json({ error: 'That résumé was not found.' }, { status: 404 });
-  // A tailored copy is fitted to its own job; a master may be given a posting to aim at.
-  const posting = rows[0].description ?? text(body.posting, MAX_POSTING_CHARS);
+  // A tailored copy is fitted to its own job; a master may be aimed at a saved job or a pasted posting.
+  const saved =
+    !rows[0].job_id && typeof body.jobId === 'string' && body.jobId
+      ? ((await sql()`SELECT description FROM jobs WHERE id = ${body.jobId} AND sid = ${sid}`) as unknown as { description: string }[])[0]
+      : undefined;
+  const posting = rows[0].description ?? saved?.description ?? text(body.posting, MAX_POSTING_CHARS);
 
   try {
     const { text: out } = await completeText({

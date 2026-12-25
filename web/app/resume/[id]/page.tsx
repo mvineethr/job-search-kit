@@ -57,6 +57,14 @@ export default async function ResumePage({
       }[])[0]
     : undefined;
   const posting = job?.description;
+  // A master's assistant can aim at one of the person's saved jobs.
+  const savedJobs = row.job_id
+    ? []
+    : ((await sql()`SELECT id, company, role FROM jobs WHERE sid = ${sid} ORDER BY created_at DESC LIMIT 30`) as unknown as {
+        id: string;
+        company: string;
+        role: string;
+      }[]);
   // A tailored copy lives in its job's folder, "<master>_<company>".
   const masterTitle = isTailored
     ? ((await sql()`SELECT title FROM resumes WHERE id = ${row.parent_id} AND sid = ${sid}`) as unknown as { title: string }[])[0]?.title
@@ -160,6 +168,7 @@ export default async function ResumePage({
               suggested={suggestPages(resume)}
               hasJob={Boolean(job)}
               jobLabel={job ? `${job.role} at ${job.company}` : undefined}
+              savedJobs={savedJobs.map((j) => ({ id: j.id, label: `${j.role} at ${j.company}` }))}
             />
           )}
 

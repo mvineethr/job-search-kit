@@ -4,15 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Resume } from '@/lib/resume-schema';
 import { requestEdit } from '@/lib/resume-addition';
 import { renderResumeBody } from '@/lib/render-resume';
-import {
-  applyAgentEdits,
-  estimatePages,
-  MAX_NOTES_CHARS,
-  MAX_POSTING_CHARS,
-  MAX_TURN_CHARS,
-  type AgentEdit,
-  type ChatTurn,
-} from '@/lib/resume-agent';
+import { applyAgentEdits, estimatePages, linesOf, MAX_NOTES_CHARS, MAX_POSTING_CHARS, MAX_TURN_CHARS, type AgentEdit, type ChatTurn } from '@/lib/resume-agent';
 import Elapsed from './Elapsed';
 
 type State = 'open' | 'applied' | 'skipped' | 'stale';
@@ -26,6 +18,8 @@ type Turn =
       edits: AgentEdit[];
       state: State[];
       dropped: number;
+      /** Pages if every open edit were applied, measured when the turn arrives or changes. */
+      projected: number | null;
     };
 
 /** The editor's résumé, which may be ahead of the saved one. */
@@ -113,15 +107,45 @@ const LABEL: Record<AgentEdit['kind'], string> = {
 };
 const pagesText = (n: number) => `about ${n.toFixed(1)} ${n <= 1.05 ? 'page' : 'pages'}`;
 
+/** Printed lines before and after a reword or merge, counted the same way for both. */
+function lineChange(e: AgentEdit): string {
+  if (e.kind !== 'rewrite' && e.kind !== 'merge') return '';
+  const before = e.before.reduce((n, b) => n + linesOf(b), 0);
+  const after = linesOf(e.after);
+  const l = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
+  return before === after ? `Still ${l(after)}` : `${l(before)} → ${l(after)}`;
+}
+
+/** Pages the résumé would print to with these edits applied; null when nothing is left to apply. */
+function project(edits: AgentEdit[], state: State[]): number | null {
+  const r = current();
+  const open = edits.filter((_, i) => state[i] === 'open');
+  if (!r || !open.length) return null;
+  return measure(applyAgentEdits(r, open).resume);
+}
+
 /**
  * The résumé assistant. It reads what the person needs (their target role, the job, how long
  * the résumé should be), proposes edits to fit one or two pages, and takes more requests in a
  * chat. Each edit is shown first; the editor applies the picked ones, so Ctrl+Z undoes them.
  */
-export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: string; suggested: 1 | 2; hasJob: boolean; jobLabel?: string }) {
+export default function ResumeAgent({
+  id,
+  suggested,
+  hasJob,
+  jobLabel,
+  savedJobs = [],
+}: {
+  id: string;
+  suggested: 1 | 2;
+  hasJob: boolean;
+  jobLabel?: string;
+  savedJobs?: { id: string; label: string }[];
+}) {
   const [target, setTarget] = useState<1 | 2>(suggested);
   const [notes, setNotes] = useState('');
   const [posting, setPosting] = useState('');
+  const [jobId, setJobId] = useState('');
   const [turns, setTurns] = useState<Turn[]>([]);
   const [ask, setAsk] = useState('');
   const [answering, setAnswering] = useState('');
@@ -170,7 +194,8 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
           pages: now,
           target,
           notes,
-          posting: hasJob ? '' : posting,
+          posting: hasJob || jobId ? '' : posting,
+          jobId: hasJob ? '' : jobId,
           chat,
         }),
       });
@@ -187,6 +212,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
           edits,
           state: edits.map(() => 'open'),
           dropped: data.dropped ?? 0,
+          projected: edits.length ? measure(applyAgentEdits(resume, edits).resume) : null,
         },
       ]);
       setAsk('');
@@ -221,7 +247,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
     }
     const state = [...turn.state];
     which.forEach((i, k) => (state[i] = results[k] ? 'applied' : 'stale'));
-    setTurns(turns.map((x, k) => (k === t ? { ...turn, state } : x)));
+    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state) } : x)));
     if (after) setPages(measure(after));
   }
 
@@ -230,7 +256,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
     if (turn?.who !== 'ai') return;
     const state = [...turn.state];
     state[i] = 'skipped';
-    setTurns(turns.map((x, k) => (k === t ? { ...turn, state } : x)));
+    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state) } : x)));
   }
 
   const fits = pages !== null && pages <= target + 0.02;
@@ -255,8 +281,8 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
             }}
           >
             <p className="muted">
-              It works out where you are (student, new grad, career switch, long career) and what the role you want looks for, then suggests changes to fit the page length. You see every change
-              first, and nothing new is claimed.
+              It works out where you are (student, new grad, career switch, long career) and what the role you want looks for, then suggests changes to fit the page length. You see every change first,
+              and nothing new is claimed.
             </p>
             <fieldset className="field">
               <legend className="field-label">Length</legend>
@@ -268,24 +294,39 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                   </label>
                 ))}
               </div>
-              <span className="hint">
-                {suggested === 1 ? 'One page suits students, new grads and anyone with under about ten years of work.' : 'Two pages suit ten or more years of work.'}
-              </span>
+              <span className="hint">{suggested === 1 ? 'One page suits students, new grads and anyone with under about ten years of work.' : 'Two pages suit ten or more years of work.'}</span>
             </fieldset>
             {hasJob ? (
               <p className="hint">Aimed at {jobLabel ?? 'this job'}.</p>
             ) : (
-              <div className="field">
-                <label htmlFor={`agent-posting-${id}`}>Job posting (optional)</label>
-                <textarea
-                  id={`agent-posting-${id}`}
-                  rows={3}
-                  maxLength={MAX_POSTING_CHARS}
-                  value={posting}
-                  onChange={(e) => setPosting(e.target.value)}
-                  placeholder="Paste one to aim the edits at it."
-                />
-              </div>
+              <>
+                {savedJobs.length > 0 && (
+                  <div className="field">
+                    <label htmlFor={`agent-job-${id}`}>Aim at a saved job (optional)</label>
+                    <select id={`agent-job-${id}`} value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                      <option value="">No saved job</option>
+                      {savedJobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {!jobId && (
+                  <div className="field">
+                    <label htmlFor={`agent-posting-${id}`}>{savedJobs.length ? 'Or paste a job posting (optional)' : 'Job posting (optional)'}</label>
+                    <textarea
+                      id={`agent-posting-${id}`}
+                      rows={3}
+                      maxLength={MAX_POSTING_CHARS}
+                      value={posting}
+                      onChange={(e) => setPosting(e.target.value)}
+                      placeholder="Paste one to aim the edits at it."
+                    />
+                  </div>
+                )}
+              </>
             )}
             <div className="field">
               <label htmlFor={`agent-notes-${id}`}>Anything it should know (optional)</label>
@@ -339,18 +380,27 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                   ))}
                 </div>
               )}
-              {t.state.filter((s) => s === 'open').length > 1 && (
-                <button
-                  className="btn btn-sm btn-primary self-start"
-                  onClick={() =>
-                    apply(
-                      k,
-                      t.state.flatMap((s, i) => (s === 'open' ? [i] : [])),
-                    )
-                  }
-                >
-                  Apply all {t.state.filter((s) => s === 'open').length}
-                </button>
+              {t.state.includes('open') && (
+                <div className="row">
+                  {t.state.filter((s) => s === 'open').length > 1 && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() =>
+                        apply(
+                          k,
+                          t.state.flatMap((s, i) => (s === 'open' ? [i] : [])),
+                        )
+                      }
+                    >
+                      Apply all {t.state.filter((s) => s === 'open').length}
+                    </button>
+                  )}
+                  {t.projected !== null && (
+                    <span className={`tag ${t.projected <= target + 0.02 ? 'tag-ok' : 'tag-warn'}`} title="Measured with these changes applied">
+                      {t.state.filter((s) => s === 'open').length > 1 ? 'All of these' : 'This'}: {pagesText(t.projected)}
+                    </span>
+                  )}
+                </div>
               )}
               {t.edits.map((e, i) =>
                 t.state[i] === 'applied' || t.state[i] === 'skipped' ? (
@@ -378,11 +428,9 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                       </p>
                     ))}
                     {e.at.s === 'sections' && (
-                      <p className="fix-after">
-                        {e.at.order === 'education-first' ? 'Education first, then Skills, Projects and Experience' : 'Skills and Experience first, Education last'}
-                      </p>
+                      <p className="fix-after">{e.at.order === 'education-first' ? 'Education first, then Skills, Projects and Experience' : 'Skills and Experience first, Education last'}</p>
                     )}
-                    {e.why && <p className="fix-note">{e.why}</p>}
+                    {(e.why || lineChange(e)) && <p className="fix-note">{[lineChange(e), e.why].filter(Boolean).join('. ')}</p>}
                     {t.state[i] === 'open' && (
                       <div className="row">
                         <button className="btn btn-sm btn-primary" onClick={() => apply(k, [i])}>
@@ -400,8 +448,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
               {t.state.includes('applied') && <p className="fix-note">Ctrl+Z on the page undoes applied changes.</p>}
               {t.dropped > 0 && (
                 <p className="fix-note">
-                  {t.dropped} {t.dropped === 1 ? 'suggestion was' : 'suggestions were'} left out because {t.dropped === 1 ? 'it' : 'they'} added
-                  something your résumé and your words do not say.
+                  {t.dropped} {t.dropped === 1 ? 'suggestion was' : 'suggestions were'} left out because {t.dropped === 1 ? 'it' : 'they'} added something your résumé and your words do not say.
                 </p>
               )}
             </div>
@@ -446,11 +493,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                 )}
               </button>
               {!busy && !fits && pages !== null && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void send(`Still ${pagesText(pages)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`)}
-                >
+                <button type="button" className="btn" onClick={() => void send(`Still ${pagesText(pages)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`)}>
                   Fit again
                 </button>
               )}
