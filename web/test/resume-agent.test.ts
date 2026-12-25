@@ -349,3 +349,20 @@ describe('adding from the person\'s words', () => {
     expect(resume.extras?.[0]).toMatchObject({ section: 'Projects', title: 'Unix shell' });
   });
 });
+
+describe('plainIds', () => {
+  it('names lines in words and leaves look-alike words alone', async () => {
+    const { plainIds } = await import('../lib/resume-agent');
+    const r = {
+      name: 'A',
+      summary: 'x',
+      skills: ['SQL', 'C++'],
+      experience: [{ title: 'Analyst', company: 'Co', start: '2020', end: 'Present', bullets: ['b0', 'b1'] }],
+      education: [],
+    } as unknown as Parameters<typeof plainIds>[0];
+    expect(plainIds(r, 'Repeats R0.1; see R0, K1 and [S]')).toBe(
+      'Repeats a line in the Analyst role; see the Analyst role, C++ and the summary',
+    );
+    expect(plainIds(r, 'Keep C++, R, S&OP and R9.9')).toBe('Keep C++, R, S&OP and R9.9');
+  });
+});

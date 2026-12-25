@@ -211,6 +211,23 @@ type Ref =
   | { s: 'xbullet'; i: number; j: number };
 
 /** "R1.2" → bullet 2 of role 1; null when the id names nothing on this résumé. */
+/** Line ids are for the model; the person sees the role, line or skill named in words. */
+export function plainIds(r: Resume, text: string): string {
+  // Digits required, so words like "C++", "R" or "S&OP" stay as written.
+  return text.replace(/\[S\]|\[?\b([KCRX])(\d+)(?:\.(\d+))?\b\]?/g, (m, t?: string, a?: string, b?: string) => {
+    const at = t ? parseId(r, `${t}${a}${b === undefined ? '' : `.${b}`}`) : parseId(r, 'S');
+    if (!at) return m;
+    if (at.s === 'summary') return 'the summary';
+    if (at.s === 'skill') return r.skills[at.i];
+    if (at.s === 'cert') return r.certifications![at.i];
+    if (at.s === 'role') return `the ${r.experience[at.i].title} role`;
+    if (at.s === 'bullet') return `a line in the ${r.experience[at.i].title} role`;
+    if (at.s === 'entry') return `the ${r.extras![at.i].title} entry`;
+    if (at.s === 'xbullet') return `a line in the ${r.extras![at.i].title} entry`;
+    return m;
+  });
+}
+
 export function parseId(r: Resume, id: unknown): Ref | null {
   if (typeof id !== 'string') return null;
   const m = id.trim().toUpperCase().match(/^\[?([SKCRX])(\d*)(?:\.(\d+))?\]?$/);
@@ -310,7 +327,7 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
       continue;
     }
     const kind = clean(e?.do).toLowerCase() as EditKind | 'entry';
-    const why = clean(e?.why).slice(0, 300);
+    const why = plainIds(r, clean(e?.why)).slice(0, 300);
     const text = clean(e?.text);
     const kept = keepOne(kind, e, text, why);
     if (kept) edits.push(kept);
@@ -417,7 +434,13 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
   }
 
   const asks = (Array.isArray(out.asks) ? out.asks : []).map(clean).filter(Boolean).slice(0, 3).map((q) => q.slice(0, 200));
-  return { read: clean(out.read).slice(0, 800), reply: clean(out.reply).slice(0, 1500), asks, edits, dropped };
+  return {
+    read: plainIds(r, clean(out.read)).slice(0, 800),
+    reply: plainIds(r, clean(out.reply)).slice(0, 1500),
+    asks: asks.map((q) => plainIds(r, q)),
+    edits,
+    dropped,
+  };
 }
 
 /* ---------------- applying ---------------- */

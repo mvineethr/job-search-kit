@@ -86,8 +86,9 @@ A single fenced `json` block and nothing else.
   entries, then Experience) or `standard` (Skills, Experience, Projects, Education). Use it only
   to change the current order.
 
-Each line may appear in one edit only. `why` is one short clause ("Repeats R0.2", "Not relevant to
-a data role", "Older than 15 years").
+Each line may appear in one edit only. `why` is one short clause ("Repeats the dashboard bullet", "Not
+relevant to a data role", "Older than 15 years"). The ids are for you only: never write one in
+`read`, `reply`, `why` or `asks`; name the role, line or skill in words.
 
 ## Who you are helping
 
