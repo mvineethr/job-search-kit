@@ -366,3 +366,66 @@ describe('plainIds', () => {
     expect(plainIds(r, 'Keep C++, R, S&OP and R9.9')).toBe('Keep C++, R, S&OP and R9.9');
   });
 });
+
+describe('fabrication guards', () => {
+  const base = {
+    name: 'A',
+    summary: '',
+    skills: ['SQL'],
+    experience: [
+      { title: 'Engineer', company: 'Co', start: '2020', end: 'Present', bullets: ['Cut latency 40% on the API', 'Migrated the queue to Kafka', 'Wrote runbooks'] },
+    ],
+    education: [],
+  } as unknown as Resume;
+
+  it('drops a rewrite that keeps a flagged number', () => {
+    const out = keepAgentEdits(base, { edits: [{ do: 'rewrite', id: 'R0.0', text: 'Reduced API latency 40%', why: 'x' }] }, '', new Date(), ['40%']);
+    expect(out.edits).toHaveLength(0);
+    expect(out.dropped).toBe(1);
+    const cut = keepAgentEdits(base, { edits: [{ do: 'cut', id: 'R0.0', why: 'x' }] }, '', new Date(), ['40%']);
+    expect(cut.edits).toHaveLength(1);
+  });
+
+  it('drops a merge that adds cause and effect', () => {
+    const out = keepAgentEdits(base, { edits: [{ do: 'merge', ids: ['R0.1', 'R0.0'], text: 'Migrated the queue to Kafka, reducing API latency 40%', why: 'x' }] }, '');
+    expect(out.edits).toHaveLength(0);
+    const ok = keepAgentEdits(base, { edits: [{ do: 'merge', ids: ['R0.1', 'R0.2'], text: 'Migrated the queue to Kafka and wrote runbooks', why: 'x' }] }, '');
+    expect(ok.edits).toHaveLength(1);
+  });
+
+  it('reads skills as whole words and respects "never"', async () => {
+    const { saysSkill } = await import('../lib/resume-addition');
+    expect(saysSkill("i've never used kubernetes", 'kubernetes')).toBe(false);
+    expect(saysSkill('going to the office', 'go')).toBe(false);
+    expect(saysSkill('i wrote services in go and c++', 'go')).toBe(true);
+    expect(saysSkill('i wrote services in go and c++', 'c++')).toBe(true);
+    expect(saysSkill('i used python, not java', 'java')).toBe(false);
+  });
+});
+
+describe('reply after dropped edits', () => {
+  it('describes only the kept edits when the checker drops one', () => {
+    const r = {
+      name: 'A',
+      summary: '',
+      skills: ['SQL', 'Word'],
+      experience: [{ title: 'Engineer', company: 'Co', start: '2020', end: 'Present', bullets: ['Wrote runbooks', 'Fixed bugs'] }],
+      education: [],
+    } as unknown as Resume;
+    const out = keepAgentEdits(
+      r,
+      {
+        reply: 'I cut Word and rewrote your summary to say 10 years.',
+        edits: [
+          { do: 'cut', id: 'K1', why: 'x' },
+          { do: 'rewrite', id: 'R0.0', text: 'Wrote 40 runbooks', why: 'x' },
+        ],
+      },
+      '',
+    );
+    expect(out.dropped).toBe(1);
+    expect(out.reply).toBe('Here is 1 cut in Skills.');
+    const clean = keepAgentEdits(r, { reply: 'I cut Word.', edits: [{ do: 'cut', id: 'K1', why: 'x' }] }, '');
+    expect(clean.reply).toBe('I cut Word.');
+  });
+});

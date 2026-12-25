@@ -73,7 +73,9 @@ A single fenced `json` block and nothing else.
 - `cut` removes a bullet, a whole role (`R2`), an entry (`X1`), a skill, a certification or the
   summary (`S`). A role always keeps at least one bullet; to drop all of them, cut the role.
 - `rewrite` replaces the summary or one bullet with `text`.
-- `merge` joins two or more bullets **of the same role** into one bullet, `text`.
+- `merge` joins two or more bullets **of the same role** into one bullet, `text`. Join them with "and" or
+  a semicolon; never make one the cause of the other ("reducing", "leading to", "resulting in")
+  unless a line already says so.
 - `move` puts a bullet at position `to` (from 0) within its own role.
 - `add` puts a new bullet, `text`, under a role (`R0`) or entry (`X1`); with id `K` it adds a
   skill and with `C` a certification, spelled as the person wrote it. Only for something the

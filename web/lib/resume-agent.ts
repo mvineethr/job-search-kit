@@ -1,7 +1,7 @@
 import { METRIC_NEEDED, type Entry, type Resume } from './resume-schema';
 import { addsNothing, badHoles, careerYears } from './review-fixes';
 import { evidenceFor, keepAddition, roleKey, saysMostly } from './resume-addition';
-import { sourceText } from './verify-tailoring';
+import { hasNumber, sourceText } from './verify-tailoring';
 
 /**
  * The résumé assistant: reads what this person and this job need, then proposes edits that
@@ -306,7 +306,41 @@ function summaryOk(r: Resume, after: string, words: string, today: Date): boolea
  * outcome its source lacks. The posting is never a source: a skill it asks for is not one
  * the person has.
  */
-export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = new Date()): AgentReply {
+/** Words that join two facts as cause and effect; a merge may not add one its lines lack. */
+const LINK = /\b(reduc(?:ing|ed)|increas(?:ing|ed)|improv(?:ing|ed)|cutting|saving|resulting in|leading to|driving|enabling|thereby|which (?:cut|reduced|increased|improved|saved))\b/gi;
+
+/** True when a merge says one line caused another's result: a link word neither line had. */
+export function addsLink(lines: string[], merged: string): boolean {
+  const had = new Set(lines.join(' ').toLowerCase().match(LINK) ?? []);
+  return (merged.toLowerCase().match(LINK) ?? []).some((w) => !had.has(w));
+}
+
+/**
+ * flags: a tailored copy's numbers its audit could not find in the source. Saving a changed line
+ * that still holds one clears its flag, so no suggestion may write one into new text.
+ */
+const NOUN: Record<EditKind, [string, string]> = {
+  cut: ['cut', 'cuts'],
+  rewrite: ['rewording', 'rewordings'],
+  merge: ['merge', 'merges'],
+  move: ['move', 'moves'],
+  add: ['addition', 'additions'],
+  order: ['section reorder', 'section reorders'],
+};
+
+/** A plain account of the kept edits: how many of each kind, and where. */
+export function describeEdits(edits: AgentEdit[]): string {
+  if (!edits.length) return 'I have no changes I can stand behind for that.';
+  const counts = new Map<EditKind, number>();
+  edits.forEach((e) => counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1));
+  const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const kinds = list([...counts].map(([k, n]) => `${n} ${NOUN[k][n === 1 ? 0 : 1]}`));
+  const places = [...new Set(edits.map((e) => e.where.split(' · ')[0]))];
+  const where = places.length <= 4 ? ` in ${list(places)}` : '';
+  return `Here ${edits.length === 1 ? 'is' : 'are'} ${kinds}${where}.`;
+}
+
+export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = new Date(), flags: string[] = []): AgentReply {
   const out = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const used = new Set<string>();
   const left = new Map<string, number>(); // bullets left per role/entry after this batch's cuts
@@ -342,6 +376,8 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
   }
 
   function keepOne(kind: EditKind | 'entry', e: Record<string, unknown>, text: string, why: string): AgentEdit | null {
+    const written = [text, ...(Array.isArray(e.bullets) ? e.bullets.filter((b): b is string => typeof b === 'string') : [])].join(' \n ');
+    if (kind !== 'cut' && kind !== 'move' && kind !== 'order' && flags.some((n) => hasNumber(written, n))) return null;
     if (kind === 'merge') {
       const refs = (Array.isArray(e.ids) ? e.ids : []).map((id) => parseId(r, id));
       if (refs.length < 2 || refs.some((x) => !x || (x.s !== 'bullet' && x.s !== 'xbullet'))) return null;
@@ -349,7 +385,7 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
       if (xs.some((x) => x.s !== xs[0].s || x.i !== xs[0].i)) return null; // one role only
       if (new Set(xs.map((x) => x.j)).size !== xs.length || xs.some((x) => used.has(refKey(x)))) return null;
       const before = xs.map((x) => locOf(r, x).line);
-      if (!text || badHoles(text) || !addsNothing(bulletSource(r, xs[0], before, words), text)) return null;
+      if (!text || badHoles(text) || !addsNothing(bulletSource(r, xs[0], before, words), text) || addsLink(before, text)) return null;
       xs.forEach(claim);
       const k = bulletsLeft(xs[0]);
       left.set(k, left.get(k)! - (xs.length - 1));
@@ -436,7 +472,9 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
   const asks = (Array.isArray(out.asks) ? out.asks : []).map(clean).filter(Boolean).slice(0, 3).map((q) => q.slice(0, 200));
   return {
     read: plainIds(r, clean(out.read)).slice(0, 800),
-    reply: plainIds(r, clean(out.reply)).slice(0, 1500),
+    // The model wrote its reply about every edit it proposed; once the checker drops one, the
+    // reply may describe a change that is not there, so the code says what is.
+    reply: dropped ? describeEdits(edits) : plainIds(r, clean(out.reply)).slice(0, 1500),
     asks: asks.map((q) => plainIds(r, q)),
     edits,
     dropped,
