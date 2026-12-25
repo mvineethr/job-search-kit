@@ -4,7 +4,8 @@ import { completeText } from '@/lib/provider';
 import { extractJsonArray } from '@/lib/extract-json';
 import { rewriteMessage } from '@/lib/messages';
 import { ResumeSchema } from '@/lib/resume-schema';
-import { MAX_EDIT_BYTES } from '@/lib/resume-edit';
+import { MAX_EDIT_BYTES, readNote } from '@/lib/resume-edit';
+import { ensureSchema, sql } from '@/lib/db';
 import { keepRewrites } from '@/lib/garage';
 
 export const runtime = 'nodejs';
@@ -17,15 +18,16 @@ export const maxDuration = 180;
  * name or outcome the bullet lacks.
  */
 export async function POST(req: Request) {
+  let sid: string;
   try {
-    await requireSid();
+    sid = await requireSid();
   } catch {
     return Response.json({ error: 'Sign in again to get suggestions.' }, { status: 401 });
   }
 
   const raw = await req.text();
   if (raw.length > MAX_EDIT_BYTES) return Response.json({ error: 'That résumé is too long.' }, { status: 413 });
-  let body: { resume?: unknown; role?: unknown; bullet?: unknown };
+  let body: { id?: unknown; resume?: unknown; role?: unknown; bullet?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -38,13 +40,24 @@ export async function POST(req: Request) {
     return Response.json({ error: 'Save the bullet first, then ask again.' }, { status: 400 });
   }
 
+  // A tailored copy's flagged numbers, read from the server, never the request: no rewrite may keep one.
+  let flagged: string[] = [];
+  if (typeof body.id === 'string') {
+    await ensureSchema();
+    const row = ((await sql()`SELECT source_text, parent_id FROM resumes WHERE id = ${body.id} AND sid = ${sid}`) as unknown as {
+      source_text: string | null;
+      parent_id: string | null;
+    }[])[0];
+    if (row?.parent_id) flagged = readNote(row.source_text).audit?.unsupportedNumbers ?? [];
+  }
+
   try {
     const { text } = await completeText({
       system: loadPrompt('bullet-rewrite'),
       messages: [{ role: 'user', content: rewriteMessage(role, bullet) }],
     });
     const options = extractJsonArray(text) ?? [];
-    const kept = keepRewrites(parsed.data, bullet, options);
+    const kept = keepRewrites(parsed.data, bullet, options, flagged);
     return Response.json({ ok: true, options: kept, dropped: options.length - kept.length });
   } catch (err) {
     console.error('[garage/rewrite] failed', err);

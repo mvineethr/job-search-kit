@@ -114,7 +114,7 @@ export default async function ResumePage({
         <div id="printable">
           {resume ? (
             <div className="paper">
-              <EditableResume id={row.id} initial={resume} flags={audit?.unsupportedNumbers ?? []} openAdd={add === '1'} />
+              <EditableResume id={row.id} initial={resume} version={new Date(row.updated_at).toISOString()} flags={audit?.unsupportedNumbers ?? []} openAdd={add === '1'} />
             </div>
           ) : (
             <article className="paper resume-plain">
@@ -199,7 +199,7 @@ export default async function ResumePage({
               </div>
             </div>
           )}
-          <AssistantPanel resumeText={forReview} resume={resume} />
+          <AssistantPanel resumeText={forReview} resume={resume} flagged={audit?.unsupportedNumbers ?? []} />
         </div>
       </main>
     </>

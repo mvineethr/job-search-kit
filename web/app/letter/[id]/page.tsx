@@ -2,28 +2,15 @@ import { notFound } from 'next/navigation';
 import { currentSid } from '@/lib/auth';
 import { ensureSchema, sql, type LetterRow, type JobRow } from '@/lib/db';
 import { LetterSchema, wordCount } from '@/lib/letter-schema';
-import { METRIC_NEEDED } from '@/lib/resume-schema';
 import PageBar from '@/components/PageBar';
 import PrintButton from '@/components/PrintButton';
 import CopyButton from '@/components/CopyButton';
 import AiNotice from '@/components/AiNotice';
 import GenericPhrases from '@/components/GenericPhrases';
+import MarkedText from '@/components/MarkedText';
+import type { StoredLetter } from '@/lib/outreach';
 
 export const dynamic = 'force-dynamic';
-
-function Para({ text }: { text: string }) {
-  const parts = text.split(METRIC_NEEDED);
-  return (
-    <p className="letter-para">
-      {parts.map((part, i) => (
-        <span key={i}>
-          {part}
-          {i < parts.length - 1 && <span className="marker-chip">{METRIC_NEEDED}</span>}
-        </span>
-      ))}
-    </p>
-  );
-}
 
 export default async function LetterPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -40,6 +27,10 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
   const parsed = LetterSchema.safeParse(row.content);
   if (!parsed.success) notFound();
   const letter = parsed.data;
+  // Letters written before the check have no flags.
+  const checked = row.content as Partial<StoredLetter>;
+  const flagged = [...(checked.unsupportedNumbers ?? []), ...(checked.unsupportedNames ?? [])];
+  const wasChecked = Array.isArray(checked.unsupportedNumbers);
 
   const jobs = row.job_id
     ? ((await sql()`SELECT company, role, description FROM jobs WHERE id = ${row.job_id} AND sid = ${sid}`) as unknown as Pick<
@@ -71,7 +62,9 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             <article className="letter-body">
               <p className="letter-para">{letter.greeting}</p>
               {letter.paragraphs.map((p, i) => (
-                <Para key={i} text={p} />
+                <p key={i} className="letter-para">
+                  <MarkedText text={p} numbers={flagged} />
+                </p>
               ))}
               <p className="letter-sign">{letter.signoff}</p>
               <p>{letter.name}</p>
@@ -90,6 +83,15 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
             résumé. You did not have to paste anything again.
           </p>
 
+          {flagged.length > 0 && (
+            <div className="notice notice-warn">
+              Not in your résumé or your answers: {flagged.join(', ')}. Check or remove before sending.
+            </div>
+          )}
+          {wasChecked && flagged.length === 0 && (
+            <p className="notice">Every number and name in the letter appears in your résumé or your answers.</p>
+          )}
+
           {letter.facts.length > 0 && (
             <div className="card">
               <div className="card-head">
@@ -102,8 +104,8 @@ export default async function LetterPage({ params }: { params: Promise<{ id: str
                   ))}
                 </ul>
                 <p className="notice">
-                  Check each of these is true. They should all come from your résumé — nothing
-                  was meant to be invented.
+                  Check each of these is true. The app checks numbers and names, not what a
+                  sentence claims.
                 </p>
               </div>
             </div>

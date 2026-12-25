@@ -43,7 +43,7 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
   if (raw.length > MAX_EDIT_BYTES) {
     return Response.json({ error: 'That résumé is too long to save.' }, { status: 413 });
   }
-  let body: { content?: unknown };
+  let body: { content?: unknown; base?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -74,12 +74,20 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     }
   }
 
+  // The version the editor last saw: a save from a stale tab must not overwrite a newer one.
+  const base = typeof body.base === 'string' && !Number.isNaN(Date.parse(body.base)) ? body.base : null;
   const saved = (await q`
     UPDATE resumes SET content = ${JSON.stringify(edit.resume)}, source_text = ${sourceText}, updated_at = now()
     WHERE id = ${id} AND sid = ${sid}
+      AND (${base}::timestamptz IS NULL OR date_trunc('milliseconds', updated_at) = ${base}::timestamptz)
     RETURNING updated_at`) as unknown as { updated_at: string | Date }[];
 
-  if (!saved[0]) return Response.json({ error: 'Résumé not found.' }, { status: 404 });
+  if (!saved[0]) {
+    return Response.json(
+      { error: 'This résumé was changed in another tab or device. Reload the page to see the latest; your last change was not saved.', stale: true },
+      { status: 409 },
+    );
+  }
 
   return Response.json({ ok: true, updatedAt: new Date(saved[0].updated_at).toISOString(), unsupportedNumbers: flags });
 }
