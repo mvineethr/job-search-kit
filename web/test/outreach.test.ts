@@ -111,7 +111,10 @@ describe('verifyLetter', () => {
   });
   it('signs with the résumé name, not the model', () => {
     expect(out.name).toBe('Priya Shah');
-    expect(verifyLetter(letter, source, job, '').name).toBe('Someone Else');
+    const unsigned = verifyLetter(letter, source, job, '');
+    expect(unsigned.name).toBe('Someone Else');
+    expect(unsigned.unsupportedNames).toContain('Someone Else'); // no name on file: the model's guess is flagged
+    expect(verifyLetter({ ...letter, name: 'Priya Shah' }, source, job, '').unsupportedNames).not.toContain('Priya Shah');
   });
   it('replaces a greeting naming someone the posting does not, keeps one it does', () => {
     expect(out.greeting).toBe('Dear Northwind Systems Hiring Team,');

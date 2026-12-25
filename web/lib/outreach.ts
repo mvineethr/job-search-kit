@@ -135,11 +135,15 @@ export function verifyLetter(
   const greetingOk = greetingNames.every((w) => /^(Mr|Ms|Mrs|Mx|Dr)$/.test(w) || greetingSource.includes(w.toLowerCase()));
   const greeting = greetingOk ? letter.greeting : `Dear ${job.company} Hiring Team,`;
   const bodySource = `${source}\n${posting}`.toLowerCase();
+  const names = new Set(letter.paragraphs.flatMap((p) => newNames(bodySource, p)));
+  // No name on file: keep the model's signature (the schema needs one) but flag it unless the source has it.
+  const name = displayName(personName.trim()) || letter.name;
+  if (!personName.trim() && !bodySource.includes(name.toLowerCase().trim())) names.add(name);
   return {
     ...letter,
     greeting,
-    name: displayName(personName.trim()) || letter.name,
+    name,
     unsupportedNumbers: unsupportedNumbers(letter.paragraphs, source),
-    unsupportedNames: [...new Set(letter.paragraphs.flatMap((p) => newNames(bodySource, p)))],
+    unsupportedNames: [...names],
   };
 }
