@@ -319,6 +319,27 @@ export function addsLink(lines: string[], merged: string): boolean {
  * flags: a tailored copy's numbers its audit could not find in the source. Saving a changed line
  * that still holds one clears its flag, so no suggestion may write one into new text.
  */
+const NOUN: Record<EditKind, [string, string]> = {
+  cut: ['cut', 'cuts'],
+  rewrite: ['rewording', 'rewordings'],
+  merge: ['merge', 'merges'],
+  move: ['move', 'moves'],
+  add: ['addition', 'additions'],
+  order: ['section reorder', 'section reorders'],
+};
+
+/** A plain account of the kept edits: how many of each kind, and where. */
+export function describeEdits(edits: AgentEdit[]): string {
+  if (!edits.length) return 'I have no changes I can stand behind for that.';
+  const counts = new Map<EditKind, number>();
+  edits.forEach((e) => counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1));
+  const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const kinds = list([...counts].map(([k, n]) => `${n} ${NOUN[k][n === 1 ? 0 : 1]}`));
+  const places = [...new Set(edits.map((e) => e.where.split(' · ')[0]))];
+  const where = places.length <= 4 ? ` in ${list(places)}` : '';
+  return `Here ${edits.length === 1 ? 'is' : 'are'} ${kinds}${where}.`;
+}
+
 export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = new Date(), flags: string[] = []): AgentReply {
   const out = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const used = new Set<string>();
@@ -451,7 +472,9 @@ export function keepAgentEdits(r: Resume, raw: unknown, words: string, today = n
   const asks = (Array.isArray(out.asks) ? out.asks : []).map(clean).filter(Boolean).slice(0, 3).map((q) => q.slice(0, 200));
   return {
     read: plainIds(r, clean(out.read)).slice(0, 800),
-    reply: plainIds(r, clean(out.reply)).slice(0, 1500),
+    // The model wrote its reply about every edit it proposed; once the checker drops one, the
+    // reply may describe a change that is not there, so the code says what is.
+    reply: dropped ? describeEdits(edits) : plainIds(r, clean(out.reply)).slice(0, 1500),
     asks: asks.map((q) => plainIds(r, q)),
     edits,
     dropped,

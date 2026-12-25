@@ -402,3 +402,30 @@ describe('fabrication guards', () => {
     expect(saysSkill('i used python, not java', 'java')).toBe(false);
   });
 });
+
+describe('reply after dropped edits', () => {
+  it('describes only the kept edits when the checker drops one', () => {
+    const r = {
+      name: 'A',
+      summary: '',
+      skills: ['SQL', 'Word'],
+      experience: [{ title: 'Engineer', company: 'Co', start: '2020', end: 'Present', bullets: ['Wrote runbooks', 'Fixed bugs'] }],
+      education: [],
+    } as unknown as Resume;
+    const out = keepAgentEdits(
+      r,
+      {
+        reply: 'I cut Word and rewrote your summary to say 10 years.',
+        edits: [
+          { do: 'cut', id: 'K1', why: 'x' },
+          { do: 'rewrite', id: 'R0.0', text: 'Wrote 40 runbooks', why: 'x' },
+        ],
+      },
+      '',
+    );
+    expect(out.dropped).toBe(1);
+    expect(out.reply).toBe('Here is 1 cut in Skills.');
+    const clean = keepAgentEdits(r, { reply: 'I cut Word.', edits: [{ do: 'cut', id: 'K1', why: 'x' }] }, '');
+    expect(clean.reply).toBe('I cut Word.');
+  });
+});
