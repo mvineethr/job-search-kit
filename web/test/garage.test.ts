@@ -104,6 +104,11 @@ describe('keepRewrites', () => {
     ]);
     expect(out).toEqual([]);
   });
+  it('drops a rewording that keeps a number the tailoring audit flagged', () => {
+    const ok = 'Cut median deploy time from 34 minutes to 6 by rebuilding the pipeline across 40 services.';
+    expect(keepRewrites(priya, pipeline, [ok], ['40'])).toEqual([]);
+    expect(keepRewrites(priya, pipeline, [ok], ['400'])).toEqual([ok]); // whole numbers only
+  });
   it('returns at most three', () => {
     const base = 'Cut median deploy time from 34 minutes to 6 across 40 services';
     const opts = ['', ' by rebuilding the pipeline', ' with a rebuilt pipeline', ' through a pipeline rebuild'].map((x) => base + x + '.');

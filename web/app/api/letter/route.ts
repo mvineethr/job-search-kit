@@ -8,6 +8,10 @@ import { LetterSchema } from '@/lib/letter-schema';
 import { letterMessage } from '@/lib/messages';
 import { backWithError, redirectTo } from '@/lib/redirect';
 import { withDone } from '@/lib/toast';
+import { loadMaster } from '@/lib/load-master';
+import { answerDetailText, loadAnswers } from '@/lib/answers';
+import { verifyLetter } from '@/lib/outreach';
+import { isClaimable } from '@/lib/question-schema';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -86,10 +90,18 @@ export async function POST(req: Request) {
     );
   }
 
+  // Checked against the master and the person's own answers, never the tailored copy: its flagged numbers aren't source.
+  const [master, answers] = await Promise.all([loadMaster(sid), loadAnswers(sid)]);
+  // Only skills they said they can defend count: a "tried it" or "never" answer must not back a claim.
+  const source = [master?.source ?? '', answerDetailText(answers.filter((a) => isClaimable(a.level)))].join('\n');
+  const profile = (await q`SELECT name FROM profiles WHERE sid = ${sid}`) as unknown as { name: string | null }[];
+  const name = (resume.content as { name?: string } | null)?.name || master?.name || profile[0]?.name || '';
+  const letter = verifyLetter(parsed.data, source, job, name);
+
   const id = randomUUID();
   await q`
     INSERT INTO letters (id, sid, kind, job_id, resume_id, content)
-    VALUES (${id}, ${sid}, 'cover', ${job.id}, ${resume.id}, ${JSON.stringify(parsed.data)})`;
+    VALUES (${id}, ${sid}, 'cover', ${job.id}, ${resume.id}, ${JSON.stringify(letter)})`;
 
   return redirectTo(req, withDone(`/letter/${id}`, 'letter'));
 }

@@ -1,5 +1,5 @@
 import { METRIC_NEEDED, type Resume } from './resume-schema';
-import { numbersIn, sourceText } from './verify-tailoring';
+import { hasNumber, numbersIn, sourceText } from './verify-tailoring';
 
 export type Fix = { before: string; after: string };
 
@@ -122,10 +122,13 @@ export function careerYears(resume: Resume, today: Date): number | null {
  * hole is one number. The summary sums up the whole résumé, so it may draw on all of it,
  * and may claim "N years" when the role dates span at least N. A bullet may use its own
  * role's employer and title; anything else from elsewhere ("Docker on AWS", another
- * bullet's number) claims a skill or result for work it never touched.
+ * bullet's number) claims a skill or result for work it never touched. `flagged` are a
+ * tailored copy's unsupported numbers: no rewrite may keep one.
  */
-export function checkFix(resume: Resume, fix: Fix, today = new Date()): boolean {
+export function checkFix(resume: Resume, fix: Fix, today = new Date(), flagged: string[] = []): boolean {
   if (fix.before.trim() === fix.after.trim()) return false;
+  // A number the tailoring audit flagged as invented can't be carried into new wording: saving it would clear the flag.
+  if (flagged.some((n) => hasNumber(fix.after.toLowerCase(), n))) return false;
   if (badHoles(fix.after)) return false;
   const next = applyFix(resume, fix);
   if (!next) return false;

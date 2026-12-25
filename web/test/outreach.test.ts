@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { greetingFor, unsupportedNumbers, verifyLinkedIn, EmailSchema, LinkedInSchema, emailWords, displayName } from '@/lib/outreach';
+import { greetingFor, unsupportedNumbers, verifyLetter, verifyLinkedIn, EmailSchema, LinkedInSchema, emailWords, displayName } from '@/lib/outreach';
 import { numbersIn, hasNumber } from '@/lib/verify-tailoring';
 import { emailMessage, linkedinMessage } from '@/lib/messages';
+import { LetterSchema } from '@/lib/letter-schema';
 import { loadPrompt } from '@/lib/prompts';
 
 describe('greetingFor', () => {
@@ -87,5 +88,39 @@ describe('cold email', () => {
   });
   it('both prompts load with the ATS rules filled in', () => {
     for (const p of ['cold-email', 'linkedin-profile']) expect(loadPrompt(p)).not.toContain('{{ATS_RULES}}');
+  });
+});
+
+describe('verifyLetter', () => {
+  const job = { company: 'Northwind Systems', role: 'Platform Engineer', description: 'Hiring manager: Dana Ruiz. Must have Terraform and Kafka.' };
+  const source = 'priya shah\nsenior engineer, acme corp\ncut p99 latency 40% with redis caching';
+  const letter = LetterSchema.parse({
+    greeting: 'Dear Ms. Patel,',
+    paragraphs: [
+      'At Acme Corp I cut p99 latency 40% with Redis caching.',
+      'I also led 3 teams through a Terraform migration, which suits Northwind Systems.',
+    ],
+    name: 'Someone Else',
+  });
+  const out = verifyLetter(letter, source, job, 'PRIYA SHAH');
+
+  it('flags numbers and names the résumé never states, and keeps the ones it does', () => {
+    expect(out.unsupportedNumbers).toEqual(['3']);
+    expect(out.unsupportedNames).toEqual(['Terraform']);
+    expect(out.paragraphs).toEqual(letter.paragraphs); // flagged, never rewritten
+  });
+  it('signs with the résumé name, not the model', () => {
+    expect(out.name).toBe('Priya Shah');
+    const unsigned = verifyLetter(letter, source, job, '');
+    expect(unsigned.name).toBe('Someone Else');
+    expect(unsigned.unsupportedNames).toContain('Someone Else'); // no name on file: the model's guess is flagged
+    expect(verifyLetter({ ...letter, name: 'Priya Shah' }, source, job, '').unsupportedNames).not.toContain('Priya Shah');
+  });
+  it('replaces a greeting naming someone the posting does not, keeps one it does', () => {
+    expect(out.greeting).toBe('Dear Northwind Systems Hiring Team,');
+    expect(verifyLetter({ ...letter, greeting: 'Dear Dana Ruiz,' }, source, job, '').greeting).toBe('Dear Dana Ruiz,');
+    expect(verifyLetter({ ...letter, greeting: 'Dear Northwind Systems Hiring Team,' }, source, job, '').greeting).toBe(
+      'Dear Northwind Systems Hiring Team,',
+    );
   });
 });

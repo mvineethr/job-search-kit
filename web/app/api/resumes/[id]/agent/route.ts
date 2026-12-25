@@ -1,5 +1,6 @@
 import { requireSid } from '@/lib/auth';
 import { ensureSchema, sql } from '@/lib/db';
+import { readNote } from '@/lib/resume-edit';
 import { loadPrompt } from '@/lib/prompts';
 import { completeText } from '@/lib/provider';
 import { extractJsonObject } from '@/lib/extract-json';
@@ -37,7 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (raw.length > MAX_EDIT_BYTES + MAX_POSTING_CHARS * 2 + MAX_TURN_CHARS * 24) {
     return Response.json({ error: 'That is too long.' }, { status: 413 });
   }
-  let body: { resume?: unknown; pages?: unknown; target?: unknown; notes?: unknown; posting?: unknown; chat?: unknown };
+  let body: { resume?: unknown; pages?: unknown; target?: unknown; notes?: unknown; posting?: unknown; jobId?: unknown; chat?: unknown };
   try {
     body = JSON.parse(raw);
   } catch {
@@ -63,20 +64,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   await ensureSchema();
   const rows = (await sql()`
-    SELECT r.job_id, j.description, p.target_role, p.years_experience, p.search_status
+    SELECT r.job_id, r.parent_id, r.source_text, j.description, p.target_role, p.years_experience, p.search_status
     FROM resumes r
     LEFT JOIN jobs j ON j.id = r.job_id AND j.sid = ${sid}
     LEFT JOIN profiles p ON p.sid = ${sid}
     WHERE r.id = ${id} AND r.sid = ${sid}`) as unknown as {
     job_id: string | null;
+    parent_id: string | null;
+    source_text: string | null;
     description: string | null;
     target_role: string | null;
     years_experience: string | null;
     search_status: string | null;
   }[];
   if (!rows[0]) return Response.json({ error: 'That résumé was not found.' }, { status: 404 });
-  // A tailored copy is fitted to its own job; a master may be given a posting to aim at.
-  const posting = rows[0].description ?? text(body.posting, MAX_POSTING_CHARS);
+  // A tailored copy is fitted to its own job; a master may be aimed at a saved job or a pasted posting.
+  const saved =
+    !rows[0].job_id && typeof body.jobId === 'string' && body.jobId
+      ? ((await sql()`SELECT description FROM jobs WHERE id = ${body.jobId} AND sid = ${sid}`) as unknown as { description: string }[])[0]
+      : undefined;
+  const posting = rows[0].description ?? saved?.description ?? text(body.posting, MAX_POSTING_CHARS);
 
   try {
     const { text: out } = await completeText({
@@ -92,7 +99,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         },
       ],
     });
-    const kept = keepAgentEdits(resume, extractJsonObject(out), personWords(notes, chat));
+    // A tailored copy's flagged numbers may not be written into new text, where a save would clear the flag.
+    const flags = rows[0].parent_id ? (readNote(rows[0].source_text).audit?.unsupportedNumbers ?? []) : [];
+    const kept = keepAgentEdits(resume, extractJsonObject(out), personWords(notes, chat), new Date(), flags);
     return Response.json({ ok: true, ...kept });
   } catch (err) {
     console.error('[resumes/agent] failed', err);

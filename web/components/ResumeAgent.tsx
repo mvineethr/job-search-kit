@@ -4,15 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Resume } from '@/lib/resume-schema';
 import { requestEdit } from '@/lib/resume-addition';
 import { renderResumeBody } from '@/lib/render-resume';
-import {
-  applyAgentEdits,
-  estimatePages,
-  MAX_NOTES_CHARS,
-  MAX_POSTING_CHARS,
-  MAX_TURN_CHARS,
-  type AgentEdit,
-  type ChatTurn,
-} from '@/lib/resume-agent';
+import { applyAgentEdits, estimatePages, linesOf, MAX_NOTES_CHARS, MAX_POSTING_CHARS, MAX_TURN_CHARS, type AgentEdit, type ChatTurn } from '@/lib/resume-agent';
 import Elapsed from './Elapsed';
 
 type State = 'open' | 'applied' | 'skipped' | 'stale';
@@ -26,6 +18,8 @@ type Turn =
       edits: AgentEdit[];
       state: State[];
       dropped: number;
+      /** Pages if every open edit were applied, measured when the turn arrives or changes. */
+      projected: number | null;
     };
 
 /** The editor's résumé, which may be ahead of the saved one. */
@@ -111,18 +105,63 @@ const LABEL: Record<AgentEdit['kind'], string> = {
   add: 'Add',
   order: 'Reorder sections',
 };
+/** AI runs one "Fit it for me" click may spend; each run uses prepaid model credit. */
+export const MAX_AUTO_RUNS = 3;
+/** Kinds "Fit it for me" applies on its own; additions and section order wait for the person. */
+const AUTO_KINDS: AgentEdit['kind'][] = ['cut', 'rewrite', 'merge', 'move'];
+
 const pagesText = (n: number) => `about ${n.toFixed(1)} ${n <= 1.05 ? 'page' : 'pages'}`;
+
+/** Printed lines before and after a reword or merge, counted the same way for both. */
+function lineChange(e: AgentEdit): string {
+  if (e.kind !== 'rewrite' && e.kind !== 'merge') return '';
+  const before = e.before.reduce((n, b) => n + linesOf(b), 0);
+  const after = linesOf(e.after);
+  const l = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
+  if (before === after) return after > 1 ? `Still ${l(after)}` : '';
+  return `${l(before)} → ${l(after)}`;
+}
+
+/** Pages the résumé would print to with these edits applied; null when nothing is left to apply. */
+function project(edits: AgentEdit[], state: State[], base?: Resume | null): number | null {
+  const r = base ?? current();
+  const open = edits.filter((_, i) => state[i] === 'open');
+  if (!r || !open.length) return null;
+  return measure(applyAgentEdits(r, open).resume);
+}
 
 /**
  * The résumé assistant. It reads what the person needs (their target role, the job, how long
  * the résumé should be), proposes edits to fit one or two pages, and takes more requests in a
  * chat. Each edit is shown first; the editor applies the picked ones, so Ctrl+Z undoes them.
  */
-export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: string; suggested: 1 | 2; hasJob: boolean; jobLabel?: string }) {
+export default function ResumeAgent({
+  id,
+  suggested,
+  hasJob,
+  jobLabel,
+  savedJobs = [],
+}: {
+  id: string;
+  suggested: 1 | 2;
+  hasJob: boolean;
+  jobLabel?: string;
+  savedJobs?: { id: string; label: string }[];
+}) {
   const [target, setTarget] = useState<1 | 2>(suggested);
   const [notes, setNotes] = useState('');
   const [posting, setPosting] = useState('');
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [jobId, setJobId] = useState('');
+  const [turns, setTurnsState] = useState<Turn[]>([]);
+  // The newest turns, readable inside the "Fit it for me" loop where state from the render is stale.
+  const log = useRef<Turn[]>([]);
+  const setTurns = (next: Turn[]) => {
+    log.current = next;
+    setTurnsState(next);
+  };
+  const busyRef = useRef(false);
+  const applied = useRef<Resume | null>(null);
+  const [auto, setAuto] = useState('');
   const [ask, setAsk] = useState('');
   const [answering, setAnswering] = useState('');
   const [busy, setBusy] = useState(false);
@@ -145,12 +184,14 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
 
   const started = turns.length > 0;
 
-  async function send(request: string) {
+  /** Asks the model; returns the index of its new turn, or null when nothing came back. */
+  async function send(request: string): Promise<number | null> {
     const resume = current();
-    if (!resume || busy) {
+    if (!resume || busyRef.current) {
       if (!resume) setError('Open the editor on this page, then try again.');
-      return;
+      return null;
     }
+    const turns = log.current;
     const now = measure(resume);
     setPages(now);
     const next: Turn[] = request ? [...turns, { who: 'me', text: request, ...(answering ? { re: answering } : {}) }] : turns;
@@ -159,6 +200,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
       t.who === 'me' ? { who: 'me', text: t.text, ...(t.re ? { re: t.re } : {}) } : { who: 'ai', text: [t.text, ...t.asks.map((q) => `Question: ${q}`)].join('\n') },
     );
     setTurns(next);
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -170,7 +212,8 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
           pages: now,
           target,
           notes,
-          posting: hasJob ? '' : posting,
+          posting: hasJob || jobId ? '' : posting,
+          jobId: hasJob ? '' : jobId,
           chat,
         }),
       });
@@ -187,23 +230,56 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
           edits,
           state: edits.map(() => 'open'),
           dropped: data.dropped ?? 0,
+          projected: edits.length ? measure(applyAgentEdits(resume, edits).resume) : null,
         },
       ]);
       setAsk('');
       setAnswering('');
+      return next.length;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That did not go through. Try again.');
       if (request) setAsk(request);
       setTurns(turns);
+      return null;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  /** Applies the picked edits of one turn as a single change, so one Ctrl+Z undoes them all. */
-  function apply(t: number, which: number[]) {
+  const fitAsk = (p: number) => `Still ${pagesText(p)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`;
+
+  /**
+   * "Fit it for me": asks, applies the cuts and rewordings, measures, and asks again while the
+   * résumé is still over the goal, for at most MAX_AUTO_RUNS model calls. Each round is one undo step.
+   */
+  async function fitForMe() {
+    const start = current();
+    if (!start) return void setError('Open the editor on this page, then try again.');
+    let now = measure(start);
+    for (let run = 0; run < MAX_AUTO_RUNS; run++) {
+      setAuto(`round ${run + 1} of up to ${MAX_AUTO_RUNS}`);
+      const k = await send(log.current.length === 0 ? '' : fitAsk(now));
+      const turn = k === null ? undefined : log.current[k];
+      if (k === null || turn?.who !== 'ai') break;
+      const which = turn.edits.flatMap((e, i) => (AUTO_KINDS.includes(e.kind) ? [i] : []));
+      if (!which.length) break;
+      const after = apply(k, which);
+      if (after === null || after >= now - 0.02) break; // no progress: stop spending runs
+      now = after;
+      if (now <= target + 0.02) break;
+      // The next round must read the applied résumé, so wait (up to 2s) for the editor to commit it.
+      const want = JSON.stringify(applied.current);
+      for (let i = 0; i < 40 && JSON.stringify(current()) !== want; i++) await new Promise((r) => setTimeout(r, 50));
+    }
+    setAuto('');
+  }
+
+  /** Applies the picked edits of one turn as a single change, so one Ctrl+Z undoes them all. Returns the new page count. */
+  function apply(t: number, which: number[]): number | null {
+    const turns = log.current;
     const turn = turns[t];
-    if (turn?.who !== 'ai') return;
+    if (turn?.who !== 'ai') return null;
     let results: boolean[] = [];
     let after: Resume | null = null;
     const taken = requestEdit((r) => {
@@ -217,20 +293,26 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
     });
     if (!taken) {
       setError('Open the editor on this page, then apply again.');
-      return;
+      return null;
     }
     const state = [...turn.state];
     which.forEach((i, k) => (state[i] = results[k] ? 'applied' : 'stale'));
-    setTurns(turns.map((x, k) => (k === t ? { ...turn, state } : x)));
-    if (after) setPages(measure(after));
+    // The editor commits the applied résumé on its next render, so project from it, not from current().
+    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state, after) } : x)));
+    if (!after) return null;
+    applied.current = after;
+    const n = measure(after);
+    setPages(n);
+    return n;
   }
 
   function skip(t: number, i: number) {
+    const turns = log.current;
     const turn = turns[t];
     if (turn?.who !== 'ai') return;
     const state = [...turn.state];
     state[i] = 'skipped';
-    setTurns(turns.map((x, k) => (k === t ? { ...turn, state } : x)));
+    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state) } : x)));
   }
 
   const fits = pages !== null && pages <= target + 0.02;
@@ -255,8 +337,8 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
             }}
           >
             <p className="muted">
-              It works out where you are (student, new grad, career switch, long career) and what the role you want looks for, then suggests changes to fit the page length. You see every change
-              first, and nothing new is claimed.
+              It works out where you are (student, new grad, career switch, long career) and what the role you want looks for, then suggests changes to fit the page length. You see every change first,
+              and nothing new is claimed.
             </p>
             <fieldset className="field">
               <legend className="field-label">Length</legend>
@@ -268,24 +350,39 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                   </label>
                 ))}
               </div>
-              <span className="hint">
-                {suggested === 1 ? 'One page suits students, new grads and anyone with under about ten years of work.' : 'Two pages suit ten or more years of work.'}
-              </span>
+              <span className="hint">{suggested === 1 ? 'One page suits students, new grads and anyone with under about ten years of work.' : 'Two pages suit ten or more years of work.'}</span>
             </fieldset>
             {hasJob ? (
               <p className="hint">Aimed at {jobLabel ?? 'this job'}.</p>
             ) : (
-              <div className="field">
-                <label htmlFor={`agent-posting-${id}`}>Job posting (optional)</label>
-                <textarea
-                  id={`agent-posting-${id}`}
-                  rows={3}
-                  maxLength={MAX_POSTING_CHARS}
-                  value={posting}
-                  onChange={(e) => setPosting(e.target.value)}
-                  placeholder="Paste one to aim the edits at it."
-                />
-              </div>
+              <>
+                {savedJobs.length > 0 && (
+                  <div className="field">
+                    <label htmlFor={`agent-job-${id}`}>Aim at a saved job (optional)</label>
+                    <select id={`agent-job-${id}`} value={jobId} onChange={(e) => setJobId(e.target.value)}>
+                      <option value="">No saved job</option>
+                      {savedJobs.map((j) => (
+                        <option key={j.id} value={j.id}>
+                          {j.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                {!jobId && (
+                  <div className="field">
+                    <label htmlFor={`agent-posting-${id}`}>{savedJobs.length ? 'Or paste a job posting (optional)' : 'Job posting (optional)'}</label>
+                    <textarea
+                      id={`agent-posting-${id}`}
+                      rows={3}
+                      maxLength={MAX_POSTING_CHARS}
+                      value={posting}
+                      onChange={(e) => setPosting(e.target.value)}
+                      placeholder="Paste one to aim the edits at it."
+                    />
+                  </div>
+                )}
+              </>
             )}
             <div className="field">
               <label htmlFor={`agent-notes-${id}`}>Anything it should know (optional)</label>
@@ -298,16 +395,25 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                 placeholder="Final-year student looking for internships. Switching into data roles. Keep the Halcyon job."
               />
             </div>
-            <button className="btn btn-primary self-start" disabled={busy}>
-              {busy ? (
-                <>
-                  Reading your résumé
-                  <Elapsed />
-                </>
-              ) : (
-                `Fit to ${target} ${target === 1 ? 'page' : 'pages'}`
-              )}
-            </button>
+            <div className="row">
+              <button className="btn btn-primary" disabled={busy}>
+                {busy && !auto ? (
+                  <>
+                    Reading your résumé
+                    <Elapsed />
+                  </>
+                ) : (
+                  `Fit to ${target} ${target === 1 ? 'page' : 'pages'}`
+                )}
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void fitForMe()}>
+                Fit it for me
+              </button>
+            </div>
+            <span className="hint">
+              Fit to shows each change for you to pick. Fit it for me applies the cuts and rewordings itself, up to {MAX_AUTO_RUNS} rounds, and leaves anything it would add for you. Ctrl+Z undoes a
+              round.
+            </span>
           </form>
         )}
 
@@ -339,18 +445,27 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                   ))}
                 </div>
               )}
-              {t.state.filter((s) => s === 'open').length > 1 && (
-                <button
-                  className="btn btn-sm btn-primary self-start"
-                  onClick={() =>
-                    apply(
-                      k,
-                      t.state.flatMap((s, i) => (s === 'open' ? [i] : [])),
-                    )
-                  }
-                >
-                  Apply all {t.state.filter((s) => s === 'open').length}
-                </button>
+              {t.state.includes('open') && (
+                <div className="row">
+                  {t.state.filter((s) => s === 'open').length > 1 && (
+                    <button
+                      className="btn btn-sm btn-primary"
+                      onClick={() =>
+                        apply(
+                          k,
+                          t.state.flatMap((s, i) => (s === 'open' ? [i] : [])),
+                        )
+                      }
+                    >
+                      Apply all {t.state.filter((s) => s === 'open').length}
+                    </button>
+                  )}
+                  {t.projected !== null && (
+                    <span className={`tag ${t.projected <= target + 0.02 ? 'tag-ok' : 'tag-warn'}`} title="Measured with these changes applied">
+                      {t.state.filter((s) => s === 'open').length > 1 ? 'All of these' : 'This'}: {pagesText(t.projected)}
+                    </span>
+                  )}
+                </div>
               )}
               {t.edits.map((e, i) =>
                 t.state[i] === 'applied' || t.state[i] === 'skipped' ? (
@@ -378,11 +493,9 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                       </p>
                     ))}
                     {e.at.s === 'sections' && (
-                      <p className="fix-after">
-                        {e.at.order === 'education-first' ? 'Education first, then Skills, Projects and Experience' : 'Skills and Experience first, Education last'}
-                      </p>
+                      <p className="fix-after">{e.at.order === 'education-first' ? 'Education first, then Skills, Projects and Experience' : 'Skills and Experience first, Education last'}</p>
                     )}
-                    {e.why && <p className="fix-note">{e.why}</p>}
+                    {(e.why || lineChange(e)) && <p className="fix-note">{[lineChange(e), e.why].filter(Boolean).join('. ')}</p>}
                     {t.state[i] === 'open' && (
                       <div className="row">
                         <button className="btn btn-sm btn-primary" onClick={() => apply(k, [i])}>
@@ -400,8 +513,7 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
               {t.state.includes('applied') && <p className="fix-note">Ctrl+Z on the page undoes applied changes.</p>}
               {t.dropped > 0 && (
                 <p className="fix-note">
-                  {t.dropped} {t.dropped === 1 ? 'suggestion was' : 'suggestions were'} left out because {t.dropped === 1 ? 'it' : 'they'} added
-                  something your résumé and your words do not say.
+                  {t.dropped} {t.dropped === 1 ? 'suggestion was' : 'suggestions were'} left out because {t.dropped === 1 ? 'it' : 'they'} added something your résumé and your words do not say.
                 </p>
               )}
             </div>
@@ -446,18 +558,25 @@ export default function ResumeAgent({ id, suggested, hasJob, jobLabel }: { id: s
                 )}
               </button>
               {!busy && !fits && pages !== null && (
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => void send(`Still ${pagesText(pages)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`)}
-                >
-                  Fit again
-                </button>
+                <>
+                  <button type="button" className="btn" onClick={() => void send(fitAsk(pages))}>
+                    Fit again
+                  </button>
+                  <button type="button" className="btn" onClick={() => void fitForMe()}>
+                    Fit it for me
+                  </button>
+                </>
               )}
             </div>
           </form>
         )}
 
+        {auto && (
+          <p className="fix-note" role="status">
+            Fitting for you, {auto}
+            <Elapsed />
+          </p>
+        )}
         {error && (
           <p role="alert" className="notice notice-error">
             {error}

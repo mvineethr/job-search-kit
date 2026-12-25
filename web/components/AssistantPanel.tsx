@@ -15,12 +15,12 @@ const fixOf = (f: Finding): Fix | null => (f.before && f.after ? { before: f.bef
  * say; the finding itself always stays. A plain-text résumé has no lines to check
  * against, so it gets findings only.
  */
-function verified(findings: Finding[], resume: Resume | null): { findings: Finding[]; dropped: number } {
+function verified(findings: Finding[], resume: Resume | null, flagged: string[]): { findings: Finding[]; dropped: number } {
   let dropped = 0;
   const kept = findings.map((f) => {
     const fix = fixOf(f);
     if (!fix) return f;
-    if (resume && checkFix(resume, fix)) return f;
+    if (resume && checkFix(resume, fix, new Date(), flagged)) return f;
     if (resume) dropped++;
     return { ...f, before: undefined, after: undefined };
   });
@@ -33,7 +33,16 @@ function lastLine(s: string): string {
   return lines[lines.length - 1]?.slice(-160) ?? '';
 }
 
-export default function AssistantPanel({ resumeText, resume }: { resumeText: string; resume: Resume | null }) {
+export default function AssistantPanel({
+  resumeText,
+  resume,
+  flagged = [],
+}: {
+  resumeText: string;
+  resume: Resume | null;
+  /** A tailored copy's unsupported numbers: fixes may not carry them forward. */
+  flagged?: string[];
+}) {
   const [raw, setRaw] = useState('');
   const [thinking, setThinking] = useState('');
   const [findings, setFindings] = useState<Finding[]>([]);
@@ -93,7 +102,7 @@ export default function AssistantPanel({ resumeText, resume }: { resumeText: str
         if (content) setRaw(content);
         if (reasoning) setThinking(reasoning);
       }
-      const v = verified(parseFindings(content), resume);
+      const v = verified(parseFindings(content), resume, flagged);
       setFindings(v.findings);
       setDropped(v.dropped);
     } catch (e) {

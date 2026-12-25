@@ -84,7 +84,7 @@ export function splitIntoBullets(text: string): string[] {
 }
 
 /** Suggested rewrites of one bullet that add nothing it does not say. At most three, no repeats. */
-export function keepRewrites(resume: Resume, bullet: string, options: unknown[]): string[] {
+export function keepRewrites(resume: Resume, bullet: string, options: unknown[], flagged: string[] = []): string[] {
   const seen = new Set<string>([bullet.trim().toLowerCase()]);
   const kept: string[] = [];
   for (const o of options) {
@@ -93,7 +93,7 @@ export function keepRewrites(resume: Resume, bullet: string, options: unknown[])
     const key = after.toLowerCase();
     if (!after || seen.has(key)) continue;
     seen.add(key);
-    if (checkFix(resume, { before: bullet, after })) kept.push(after);
+    if (checkFix(resume, { before: bullet, after }, new Date(), flagged)) kept.push(after);
     if (kept.length === 3) break;
   }
   return kept;
