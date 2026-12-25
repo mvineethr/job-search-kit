@@ -123,8 +123,8 @@ function lineChange(e: AgentEdit): string {
 }
 
 /** Pages the résumé would print to with these edits applied; null when nothing is left to apply. */
-function project(edits: AgentEdit[], state: State[]): number | null {
-  const r = current();
+function project(edits: AgentEdit[], state: State[], base?: Resume | null): number | null {
+  const r = base ?? current();
   const open = edits.filter((_, i) => state[i] === 'open');
   if (!r || !open.length) return null;
   return measure(applyAgentEdits(r, open).resume);
@@ -267,6 +267,7 @@ export default function ResumeAgent({
       if (after === null || after >= now - 0.02) break; // no progress: stop spending runs
       now = after;
       if (now <= target + 0.02) break;
+      await new Promise((r) => setTimeout(r, 100)); // let the editor commit before the next round reads it
     }
     setAuto('');
   }
@@ -293,7 +294,8 @@ export default function ResumeAgent({
     }
     const state = [...turn.state];
     which.forEach((i, k) => (state[i] = results[k] ? 'applied' : 'stale'));
-    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state) } : x)));
+    // The editor commits the applied résumé on its next render, so project from it, not from current().
+    setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state, after) } : x)));
     if (!after) return null;
     const n = measure(after);
     setPages(n);
