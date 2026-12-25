@@ -1,5 +1,6 @@
 import { requireSid } from '@/lib/auth';
 import { ensureSchema, sql } from '@/lib/db';
+import { readNote } from '@/lib/resume-edit';
 import { loadPrompt } from '@/lib/prompts';
 import { completeText } from '@/lib/provider';
 import { extractJsonObject } from '@/lib/extract-json';
@@ -63,12 +64,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   await ensureSchema();
   const rows = (await sql()`
-    SELECT r.job_id, j.description, p.target_role, p.years_experience, p.search_status
+    SELECT r.job_id, r.parent_id, r.source_text, j.description, p.target_role, p.years_experience, p.search_status
     FROM resumes r
     LEFT JOIN jobs j ON j.id = r.job_id AND j.sid = ${sid}
     LEFT JOIN profiles p ON p.sid = ${sid}
     WHERE r.id = ${id} AND r.sid = ${sid}`) as unknown as {
     job_id: string | null;
+    parent_id: string | null;
+    source_text: string | null;
     description: string | null;
     target_role: string | null;
     years_experience: string | null;
@@ -96,7 +99,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         },
       ],
     });
-    const kept = keepAgentEdits(resume, extractJsonObject(out), personWords(notes, chat));
+    // A tailored copy's flagged numbers may not be written into new text, where a save would clear the flag.
+    const flags = rows[0].parent_id ? (readNote(rows[0].source_text).audit?.unsupportedNumbers ?? []) : [];
+    const kept = keepAgentEdits(resume, extractJsonObject(out), personWords(notes, chat), new Date(), flags);
     return Response.json({ ok: true, ...kept });
   } catch (err) {
     console.error('[resumes/agent] failed', err);

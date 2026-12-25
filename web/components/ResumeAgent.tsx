@@ -160,6 +160,7 @@ export default function ResumeAgent({
     setTurnsState(next);
   };
   const busyRef = useRef(false);
+  const applied = useRef<Resume | null>(null);
   const [auto, setAuto] = useState('');
   const [ask, setAsk] = useState('');
   const [answering, setAnswering] = useState('');
@@ -267,7 +268,9 @@ export default function ResumeAgent({
       if (after === null || after >= now - 0.02) break; // no progress: stop spending runs
       now = after;
       if (now <= target + 0.02) break;
-      await new Promise((r) => setTimeout(r, 100)); // let the editor commit before the next round reads it
+      // The next round must read the applied résumé, so wait (up to 2s) for the editor to commit it.
+      const want = JSON.stringify(applied.current);
+      for (let i = 0; i < 40 && JSON.stringify(current()) !== want; i++) await new Promise((r) => setTimeout(r, 50));
     }
     setAuto('');
   }
@@ -297,6 +300,7 @@ export default function ResumeAgent({
     // The editor commits the applied résumé on its next render, so project from it, not from current().
     setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state, after) } : x)));
     if (!after) return null;
+    applied.current = after;
     const n = measure(after);
     setPages(n);
     return n;

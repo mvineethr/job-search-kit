@@ -11,6 +11,20 @@ import { numbersIn } from './verify-tailoring';
  */
 
 export type AddedBullet = { role: number; text: string };
+/**
+ * True when the person's words name the skill as a whole word, not after "never", "not" or "no"
+ * ("Go" is not in "going"; "I've never used Kubernetes" does not claim Kubernetes).
+ */
+export function saysSkill(said: string, skill: string): boolean {
+  const esc = skill.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`(?<![\\w+#.])${esc}(?![\\w+#])`, 'gi');
+  for (const m of said.matchAll(re)) {
+    const lead = said.slice(Math.max(0, m.index - 40), m.index).toLowerCase();
+    if (!/\b(never|not|no|without|haven't|hasn't|didn't|don't|can't|cannot)\b[^.;!?]*$/.test(lead)) return true;
+  }
+  return false;
+}
+
 export type Addition = { bullets: AddedBullet[]; entries: Entry[]; skills: string[]; certifications: string[]; unplaced: string };
 
 export const MAX_ADDITION_CHARS = 8000; // a pasted capstone plus two clubs is ~2,700
@@ -67,7 +81,7 @@ export function keepAddition(resume: Resume, words: string, raw: unknown): Addit
       const s = clean(x);
       const lower = s.toLowerCase();
       if (!s || already.has(lower)) continue;
-      if (!said.includes(lower)) {
+      if (!saysSkill(said, lower)) {
         dropped++;
         continue;
       }
