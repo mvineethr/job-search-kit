@@ -420,7 +420,7 @@ export default function EditableResume({
       const res = await fetch('/api/garage/rewrite', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ resume, role, bullet }),
+        body: JSON.stringify({ id, resume, role, bullet }),
       });
       const data = await res.json().catch(() => ({}));
       if (data.ok !== true) throw new Error(data.error ?? (res.redirected ? 'Sign in again.' : 'No suggestions this time.'));

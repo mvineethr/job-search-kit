@@ -190,7 +190,7 @@ export default async function ResumePage({
               </div>
             </div>
           )}
-          <AssistantPanel resumeText={forReview} resume={resume} />
+          <AssistantPanel resumeText={forReview} resume={resume} flagged={audit?.unsupportedNumbers ?? []} />
         </div>
       </main>
     </>
