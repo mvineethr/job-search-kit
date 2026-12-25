@@ -53,7 +53,7 @@ describe('parseEdit', () => {
   });
 
   it('names a résumé with no roles', () => {
-    expect(parseEdit({ ...base, experience: [] })).toEqual({ ok: false, message: 'Keep at least one role.' });
+    expect(parseEdit({ ...base, experience: [], extras: undefined })).toEqual({ ok: false, message: 'Keep at least one role, project or activity.' });
   });
 
   it('names an empty skill', () => {

@@ -145,7 +145,7 @@ function keepEntry(e: Record<string, unknown>, words: string, titles: string[], 
  * "runbooks" matches "runbook") appear in the evidence: addsNothing checks numbers and names, not whether the
  * work itself was described for this role.
  */
-function saysMostly(evidence: string, bullet: string): boolean {
+export function saysMostly(evidence: string, bullet: string): boolean {
   const stems = (t: string) => (t.toLowerCase().match(/\p{L}{4,}/gu) ?? []).map((w) => w.slice(0, 4));
   const have = new Set(stems(evidence));
   const want = stems(bullet.replaceAll('[METRIC NEEDED]', ' '));

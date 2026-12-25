@@ -70,14 +70,30 @@ export const ResumeSchema = z.object({
   skills: z.array(z.string().min(1)).default([]),
   /** Skills the person rated "tried it": shown only under this label, never as experience. Set by code, not the model. */
   workingKnowledge: z.array(z.string().min(1)).optional(),
-  experience: z.array(RoleSchema).min(1),
+  // Empty for a student or new grad with no jobs yet; then projects or campus work carry it (refined below).
+  experience: z.array(RoleSchema).default([]),
   education: z.array(EducationSchema).default([]),
   certifications: z.array(z.string().min(1)).optional(),
   /** Projects, volunteering, campus involvement: shown after Experience, grouped by `section`. */
   extras: z.array(EntrySchema).optional(),
+  /** The look the person picked; none = Modern. Lenient: an unknown value falls back rather than failing a parse. */
+  design: z.enum(['modern', 'classic', 'compact']).optional().catch(undefined),
+  /** Students and new grads lead with Education, then Skills and Projects, then Experience. None = the usual order. */
+  sectionOrder: z.enum(['education-first']).optional().catch(undefined),
+}).refine((r) => r.experience.length > 0 || (r.extras?.length ?? 0) > 0, {
+  path: ['experience'],
+  message: 'A résumé needs a role or a project, volunteer or campus entry.',
 });
 
 export type Resume = z.infer<typeof ResumeSchema>;
+export type Design = NonNullable<Resume['design']>;
+export const DESIGNS: { id: Design; label: string }[] = [
+  { id: 'modern', label: 'Modern' },
+  { id: 'classic', label: 'Classic' },
+  { id: 'compact', label: 'Compact' },
+];
+/** The `.resume` element's classes: the design the person picked, else Modern. */
+export const resumeClass = (r: Pick<Resume, 'design'>) => `resume design-${r.design ?? 'modern'}`;
 export type Role = z.infer<typeof RoleSchema>;
 export type Entry = z.infer<typeof EntrySchema>;
 

@@ -43,14 +43,18 @@ export function resumeDocumentXml(r: Resume): string {
   ];
 
   if (r.summary.trim()) body.push(heading('Summary'), para(run(r.summary)));
+  const skills: string[] = [];
+  const experience: string[] = [];
+  const extras: string[] = [];
+  const education: string[] = [];
   const wk = r.workingKnowledge ?? [];
-  if (r.skills.length || wk.length) body.push(heading('Skills'));
-  if (r.skills.length) body.push(para(run(r.skills.join(', '))));
-  if (wk.length) body.push(para(run(`Working knowledge: ${wk.join(', ')}`)));
+  if (r.skills.length || wk.length) skills.push(heading('Skills'));
+  if (r.skills.length) skills.push(para(run(r.skills.join(', '))));
+  if (wk.length) skills.push(para(run(`Working knowledge: ${wk.join(', ')}`)));
 
-  body.push(heading('Experience'));
+  if (r.experience.length) experience.push(heading('Experience'));
   for (const role of r.experience) {
-    body.push(
+    experience.push(
       para(run(role.title, { bold: true }) + TAB + run(dateRange(role.start, role.end)), { before: 120, after: 0, rightTab: true }),
       para(run(role.company) + (role.location ? TAB + run(role.location) : ''), { after: 40, rightTab: true }),
       ...role.bullets.map(bullet),
@@ -58,9 +62,9 @@ export function resumeDocumentXml(r: Resume): string {
   }
 
   for (const g of extraGroups(r.extras)) {
-    body.push(heading(g.section));
+    extras.push(heading(g.section));
     for (const { entry: e } of g.items) {
-      body.push(
+      extras.push(
         para(run(e.title, { bold: true }) + TAB + run(dateRange(e.start, e.end)), { before: 120, after: 0, rightTab: true }),
         ...(e.org ? [para(run(e.org), { after: 40 })] : []),
         ...e.bullets.map(bullet),
@@ -68,11 +72,14 @@ export function resumeDocumentXml(r: Resume): string {
     }
   }
 
-  if (r.education.length) body.push(heading('Education'));
+  if (r.education.length) education.push(heading('Education'));
   for (const e of r.education) {
-    body.push(para(run(e.degree, { bold: true }) + run(`, ${e.school}${e.year ? `, ${e.year}` : ''}`)));
+    education.push(para(run(e.degree, { bold: true }) + run(`, ${e.school}${e.year ? `, ${e.year}` : ''}`)));
   }
 
+  // Same order as the PDF (render-resume.ts).
+  if (r.sectionOrder === 'education-first') body.push(...education, ...skills, ...extras, ...experience);
+  else body.push(...skills, ...experience, ...extras, ...education);
   if (r.certifications?.length) body.push(heading('Certifications'), ...r.certifications.map(bullet));
 
   return (

@@ -39,6 +39,7 @@ core/                    agent-agnostic prompts — THE source of truth
   experience-add.md      new role + the person's words → {bullets,skills}; garage "Add experience"
   match-chat.md          open requirements + the person's words → {answers:[{id,level,detail}]}; job page "Tell us more"
   resume-addition.md     résumé roles/skills + the person's words → {bullets:[{role,text}],entries,skills,certifications,unplaced}; résumé page "Add something else"
+  resume-agent.md        résumé (line ids) + page goal + posting + chat → {read,reply,edits:[cut|rewrite|merge|move|add]}; résumé page "Résumé assistant"
 skills/ commands/        plugin; skills/resume-review/SKILL.md now points at core/
 web/
   app/                   routes (App Router); api/* are form-post or NDJSON endpoints
@@ -87,12 +88,13 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `match-chat.ts` | job page "Tell us more" chat: `openForChat` (unmet skill/experience requirements, must-haves first), `chatMessage` (open requirements + the person's words only), `keepChatAnswers` (open ids only, never `deep`, a detail adding a number/name falls back to the person's words). `/api/jobs/[id]/tell` saves nothing; the person confirms levels and saves through `/api/answers` |
 | `resume-groups.ts` | `groupResumes`: masters, then tailored copies grouped under their job; `folderName` ("<master title>_<company>", the owner's naming) and `folderHref` for job folders at `/resumes/job/[jobId]` (tailored copies + cover letters; a tailored résumé's breadcrumb goes through its folder) |
 | `resume-addition.ts` | résumé page "Add something else" box: `additionMessage`, `keepAddition` (bullets must name a real role and pass `addsNothing` against the person's words + that role's title/company; skills/certifications only if written in their words and not already listed; new `entries` need a title/org written by the person, bullets checked against the words from their title to the next entry's, dates only with numbers they wrote, section from `EXTRA_SECTIONS`), `applyAddition`, `requestEdit`/`EDIT_EVENT` (side panel → editor; an unchanged return is a read). `/api/garage/addition` saves nothing |
+| `resume-agent.ts` | résumé page "Résumé assistant" (`components/ResumeAgent.tsx`, `/api/resumes/[id]/agent`, saves nothing): `estimatePages`/`suggestPages` (1 page under 10 years, 2 from 10)/`linesOver`, `agentMessage` (ids like `R1.2`), `keepAgentEdits` (cuts never empty a role or drop the last one; rewrites/merges/adds must pass `addsNothing` against the line, its role and the person's chat words via `evidenceFor`; the posting is never source), `applyAgentEdits` (finds lines by text, so edits survive reordering; one `requestEdit` = one undo). The panel measures pages by laying the résumé out at 7.5in and paginating with roles unsplit |
 | `garage.ts` | résumé garage helpers: `moveItem`/`moveRole`, `bulletTips` (code-only hints), `resumeChecklist`, `splitIntoBullets` ("Use my words", no model), `keepRewrites` (rewrites must pass `checkFix`), `keepNewBullets`/`keepNewSkills` (model bullets for a new role must pass `addsNothing` against the person's words; skills only if written there), `newRole` |
 | `toast.ts` / `command-search.ts` | `Toaster` pop-ups: redirects add `?done=<key>` (`withDone`; only keys in `DONE` show text), new-notification count per tab, `toast()` from client code. Ctrl K palette (`CommandPalette` in `AppNav`): `commands()` filters pages + the person's jobs/résumés from `GET /api/search` |
 | `components/AppNav.tsx` | the signed-in top bar: sections on the left, account menu on the right; on phones the sections move into the menu (client; uses `NAV`) |
 | `components/PageBar.tsx` | breadcrumb row plus action rail at the top of every signed-in page |
 
-Public home: signed out, `/` renders `components/Landing.tsx` (hero, use cases, integrations, plans) with `components/WritingDemo.tsx`, a scripted typing demo on a fictional résumé (no model call). `proxy.ts` lets exactly `/` through without a session; every other non-matcher path still goes to `/login`.
+Public home: signed out, `/` renders `components/Landing.tsx` (hero with `components/AppShowcase.tsx`, a four-tab Find/Match/Tailor/Apply tour on fictional data; a facts band read from code, never user counts; four steps; the honesty checks beside `components/WritingDemo.tsx`; tools; integrations; no plans or prices). Neither demo calls a model. `proxy.ts` lets exactly `/` through without a session; every other non-matcher path still goes to `/login`.
 
 Account pages: `/agree` (clickwrap), `/settings` (export, delete), `/privacy`, `/terms`, `/help` (last three public). API: `/api/consent`, `/api/consent/sync`, `/api/account/export`, `/api/account/delete`.
 
@@ -216,7 +218,6 @@ followed-company job pull with a daily cron (#14, checked live 2026-12-12: 5 com
 pay, locations and match tips (#16).
 
 **Still open from earlier sessions:**
-- The landing page still has a "Pro — Not offered yet" card; remove it (zero monetization).
 - `claude/profile-location-dropdowns` (held, unpushed, needs a rebase).
 - Legal gaps: no contact email or governing-law state (wait on a rename), Moonshot and
   Neon facts in `/privacy` unverified, no lawyer review. LinkedIn sign-in untested (no app).
