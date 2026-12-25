@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { shouldFallback, pickConfig, isOutOfCredit, usingClaude, completeText, CLAUDE_MODELS, newestOf } from '@/lib/provider';
+import { shouldFallback, pickConfig, isOutOfCredit, usingClaude, completeText, streamCompletion, CLAUDE_MODELS, newestOf } from '@/lib/provider';
 
 let listed: unknown[] = [];
 
@@ -157,6 +157,11 @@ describe('Claude', () => {
     expect(claudeCalls[0].fallbacks).toBeUndefined();
   });
 
+  it('sends no refusal fallback on a live stream, which cannot take back text it showed', async () => {
+    await streamCompletion({ system: 'S', messages: [{ role: 'user', content: 'x' }] });
+    expect(claudeCalls[0].fallbacks).toBeUndefined();
+  });
+
   it('drops a declined answer when another model takes over mid-stream', async () => {
     claudeEvents = [
       { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'partial' } },
@@ -192,6 +197,11 @@ describe('newestOf', () => {
       { id: 'claude-sonnet-6', created_at: '2027-02-01T00:00:00Z', capabilities: { ...caps, effort: { supported: false } } },
       { id: 'claude-sonnet-6-fast', created_at: '2027-03-01T00:00:00Z', capabilities: caps },
     ];
+    expect(newestOf('sonnet', next)).toBe('claude-sonnet-5-6');
+  });
+
+  it('skips a newer model whose capabilities are not listed', () => {
+    const next = [...models, { id: 'claude-sonnet-6', created_at: '2027-02-01T00:00:00Z', capabilities: null }];
     expect(newestOf('sonnet', next)).toBe('claude-sonnet-5-6');
   });
 

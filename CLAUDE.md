@@ -140,10 +140,10 @@ Résumé garage: `/resumes` is the hub (Build from scratch → `/start/build`, w
 ## Models
 
 **Claude** (`@anthropic-ai/sdk`) runs everything once `ANTHROPIC_API_KEY` is set (`lib/ai-provider.ts`;
-`AI_PROVIDER=moonshot` forces Kimi). Tier `primary` → newest Sonnet, `fast` → newest Haiku (owner's call 2026-12-25: follow the latest; `resolveModel` reads the Models API every 6h, never older than `CLAUDE_KNOWN_GOOD` sonnet-5-6 / haiku-5-5, skips models without adaptive thinking + effort, falls back to known-good; `CLAUDE_PRIMARY_NAME`/`CLAUDE_FAST_NAME` pin),
+`AI_PROVIDER=moonshot` forces Kimi). Tier `primary` → newest Sonnet, `fast` → newest Haiku (owner's call 2026-12-25: follow the latest; `resolveModel` reads the Models API every 6h, never older than `CLAUDE_KNOWN_GOOD` sonnet-5-6 / haiku-5-5, skips models not listed as supporting adaptive thinking + effort, falls back to known-good; `CLAUDE_PRIMARY_NAME`/`CLAUDE_FAST_NAME` pin),
 `fallback` → Haiku (never another company: `/privacy` names one provider). Effort `CLAUDE_EFFORT`
 (default low; review medium), adaptive thinking with summaries as the progress stream, system prompt
-cached, Sonnet has `fallbacks: 'default'` for refusals (a mid-stream switch resets collected text).
+cached, Sonnet has `fallbacks: 'default'` for refusals in `completeText` only (a switch resets collected text; `streamCompletion` sends none).
 `/privacy` and `TERMS_VERSION` follow the provider, so switching asks everyone to agree again.
 Out of credit on Anthropic = 400 "credit balance is too low" (`isOutOfCredit`).
 

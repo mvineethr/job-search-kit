@@ -62,8 +62,9 @@ export function newestOf(family: Family, models: ModelInfo[]): string {
     (m) =>
       shape.test(m.id) &&
       Date.parse(m.created_at) >= floor &&
-      m.capabilities?.thinking?.types?.adaptive?.supported !== false &&
-      m.capabilities?.effort?.supported !== false,
+      // Unknown capabilities count as unsupported: a 400 from a new model has no fallback.
+      m.capabilities?.thinking?.types?.adaptive?.supported === true &&
+      m.capabilities?.effort?.supported === true,
   );
   usable.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   return usable[0]?.id ?? CLAUDE_KNOWN_GOOD[family];
@@ -219,13 +220,19 @@ async function* fromClaude(stream: AsyncIterable<ClaudeStreamEvent>): AsyncItera
  * Opens the stream and waits for the provider to accept the request, so a 429 or 5xx is
  * thrown here, where the fallback can catch it, rather than halfway through reading.
  */
-async function open(config: ProviderConfig, system: string, messages: ChatMessage[]): Promise<AsyncIterable<InnerEvent>> {
+async function open(
+  config: ProviderConfig,
+  system: string,
+  messages: ChatMessage[],
+  refusalFallbackOk: boolean,
+): Promise<AsyncIterable<InnerEvent>> {
   if (config.kind === 'claude') {
     const client = new Anthropic({ apiKey: config.apiKey });
     const model = await resolveModel(config.model, config.apiKey);
     // Sonnet can decline a request its safety checks misread; 'default' lets Anthropic rerun it
-    // on another Claude model inside the same call. Haiku has no such fallback.
-    const refusalFallback = model.startsWith('claude-sonnet')
+    // on another Claude model inside the same call. Haiku has no such fallback. Only for collected
+    // text: a live stream can't take back what it already showed.
+    const refusalFallback = refusalFallbackOk && model.startsWith('claude-sonnet')
       ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }
       : {};
     const s = await client.beta.messages.create({
@@ -264,13 +271,13 @@ type CompletionOpts = {
   effort?: string;
 };
 
-async function openWithFallback(opts: CompletionOpts): Promise<{ stream: AsyncIterable<InnerEvent>; degraded: boolean }> {
+async function openWithFallback(opts: CompletionOpts, refusalFallbackOk: boolean): Promise<{ stream: AsyncIterable<InnerEvent>; degraded: boolean }> {
   // An unset fast tier quietly means "use the primary", so it is opt-in.
   const tierConfig = (opts.tier === 'fast' && pickConfig('fast')) || pickConfig('primary')!;
   const chosen = opts.effort ? { ...tierConfig, effort: opts.effort } : tierConfig;
 
   try {
-    return { stream: await open(chosen, opts.system, opts.messages), degraded: false };
+    return { stream: await open(chosen, opts.system, opts.messages, refusalFallbackOk), degraded: false };
   } catch (err) {
     if (!shouldFallback(err as { status?: number })) throw err;
 
@@ -278,7 +285,7 @@ async function openWithFallback(opts: CompletionOpts): Promise<{ stream: AsyncIt
     // Retrying the model that just failed is what the SDK's own retries already did.
     if (!fallback || (fallback.kind === chosen.kind && fallback.model === chosen.model)) throw err;
 
-    return { stream: await open(fallback, opts.system, opts.messages), degraded: true };
+    return { stream: await open(fallback, opts.system, opts.messages, refusalFallbackOk), degraded: true };
   }
 }
 
@@ -287,7 +294,7 @@ async function openWithFallback(opts: CompletionOpts): Promise<{ stream: AsyncIt
  * shown until the JSON is complete and valid, so there is no reason to stream it.
  */
 export async function completeText(opts: CompletionOpts): Promise<{ text: string; degraded: boolean }> {
-  const { stream, degraded } = await openWithFallback(opts);
+  const { stream, degraded } = await openWithFallback(opts, true);
   let out = '';
   let reset = false;
   for await (const ev of stream) {
@@ -300,12 +307,10 @@ export async function completeText(opts: CompletionOpts): Promise<{ text: string
 }
 
 export async function streamCompletion(opts: CompletionOpts): Promise<{ stream: AsyncIterable<StreamEvent>; degraded: boolean }> {
-  const { stream, degraded } = await openWithFallback(opts);
+  // No refusal fallback here, so a reset can't happen; the filter only satisfies the type.
+  const { stream, degraded } = await openWithFallback(opts, false);
   async function* visible(): AsyncIterable<StreamEvent> {
-    for await (const ev of stream) {
-      if (ev.type === 'reset') yield { type: 'reasoning', text: '\n[Starting over with another model.]\n' };
-      else yield ev;
-    }
+    for await (const ev of stream) if (ev.type !== 'reset') yield ev;
   }
   return { stream: visible(), degraded };
 }
