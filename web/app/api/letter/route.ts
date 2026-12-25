@@ -8,6 +8,9 @@ import { LetterSchema } from '@/lib/letter-schema';
 import { letterMessage } from '@/lib/messages';
 import { backWithError, redirectTo } from '@/lib/redirect';
 import { withDone } from '@/lib/toast';
+import { loadMaster } from '@/lib/load-master';
+import { answerDetailText, loadAnswers } from '@/lib/answers';
+import { verifyLetter } from '@/lib/outreach';
 
 export const runtime = 'nodejs';
 export const maxDuration = 180;
@@ -86,10 +89,16 @@ export async function POST(req: Request) {
     );
   }
 
+  // Checked against the master and the person's own answers, never the tailored copy: its flagged numbers aren't source.
+  const [master, answers] = await Promise.all([loadMaster(sid), loadAnswers(sid)]);
+  const source = [master?.source ?? '', answerDetailText(answers)].join('\n');
+  const name = (resume.content as { name?: string } | null)?.name || master?.name || '';
+  const letter = verifyLetter(parsed.data, source, job, name);
+
   const id = randomUUID();
   await q`
     INSERT INTO letters (id, sid, kind, job_id, resume_id, content)
-    VALUES (${id}, ${sid}, 'cover', ${job.id}, ${resume.id}, ${JSON.stringify(parsed.data)})`;
+    VALUES (${id}, ${sid}, 'cover', ${job.id}, ${resume.id}, ${JSON.stringify(letter)})`;
 
   return redirectTo(req, withDone(`/letter/${id}`, 'letter'));
 }

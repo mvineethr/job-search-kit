@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { hasNumber, numbersIn } from './verify-tailoring';
+import { newNames } from './review-fixes';
+import type { Letter } from './letter-schema';
 
 /** Cold emails and LinkedIn rewrites: model output shapes and the checks run on them. */
 
@@ -108,5 +110,36 @@ export function verifyLinkedIn(
     unsupportedNumbers: unsupportedNumbers(written, resumeSource),
     removedSkills,
     removedRoles,
+  };
+}
+
+/** What is stored for a cover letter: the model's text plus what the code checked. */
+export type StoredLetter = Letter & { unsupportedNumbers: string[]; unsupportedNames: string[] };
+
+/**
+ * Cover letters go to employers, so the code checks them like everything else: numbers and
+ * names the person's material never states are flagged (never rewritten), the signature is the
+ * résumé's name, and a greeting naming anyone the posting doesn't is replaced. The posting's
+ * description never counts as source for the letter body: that is where stuffed skills come from.
+ */
+export function verifyLetter(
+  letter: Letter,
+  source: string,
+  job: { company: string; role: string; description: string },
+  personName: string,
+): StoredLetter {
+  const posting = `${job.company}\n${job.role}`;
+  const greetingSource = `${posting}\n${job.description}\nhiring team manager recruiter committee to whom it may concern`.toLowerCase();
+  // Every capitalised word but the salutation and a title must come from the posting ("Ms." would hide "Patel" from newNames).
+  const greetingNames = letter.greeting.replace(/^\s*(dear|hi|hello)\b/i, '').match(/\p{Lu}[\p{L}'-]*/gu) ?? [];
+  const greetingOk = greetingNames.every((w) => /^(Mr|Ms|Mrs|Mx|Dr)$/.test(w) || greetingSource.includes(w.toLowerCase()));
+  const greeting = greetingOk ? letter.greeting : `Dear ${job.company} Hiring Team,`;
+  const bodySource = `${source}\n${posting}`.toLowerCase();
+  return {
+    ...letter,
+    greeting,
+    name: displayName(personName.trim()) || letter.name,
+    unsupportedNumbers: unsupportedNumbers(letter.paragraphs, source),
+    unsupportedNames: [...new Set(letter.paragraphs.flatMap((p) => newNames(bodySource, p)))],
   };
 }
