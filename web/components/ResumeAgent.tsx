@@ -105,6 +105,11 @@ const LABEL: Record<AgentEdit['kind'], string> = {
   add: 'Add',
   order: 'Reorder sections',
 };
+/** AI runs one "Fit it for me" click may spend; each run uses prepaid model credit. */
+export const MAX_AUTO_RUNS = 3;
+/** Kinds "Fit it for me" applies on its own; additions and section order wait for the person. */
+const AUTO_KINDS: AgentEdit['kind'][] = ['cut', 'rewrite', 'merge', 'move'];
+
 const pagesText = (n: number) => `about ${n.toFixed(1)} ${n <= 1.05 ? 'page' : 'pages'}`;
 
 /** Printed lines before and after a reword or merge, counted the same way for both. */
@@ -147,7 +152,15 @@ export default function ResumeAgent({
   const [notes, setNotes] = useState('');
   const [posting, setPosting] = useState('');
   const [jobId, setJobId] = useState('');
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const [turns, setTurnsState] = useState<Turn[]>([]);
+  // The newest turns, readable inside the "Fit it for me" loop where state from the render is stale.
+  const log = useRef<Turn[]>([]);
+  const setTurns = (next: Turn[]) => {
+    log.current = next;
+    setTurnsState(next);
+  };
+  const busyRef = useRef(false);
+  const [auto, setAuto] = useState('');
   const [ask, setAsk] = useState('');
   const [answering, setAnswering] = useState('');
   const [busy, setBusy] = useState(false);
@@ -170,12 +183,14 @@ export default function ResumeAgent({
 
   const started = turns.length > 0;
 
-  async function send(request: string) {
+  /** Asks the model; returns the index of its new turn, or null when nothing came back. */
+  async function send(request: string): Promise<number | null> {
     const resume = current();
-    if (!resume || busy) {
+    if (!resume || busyRef.current) {
       if (!resume) setError('Open the editor on this page, then try again.');
-      return;
+      return null;
     }
+    const turns = log.current;
     const now = measure(resume);
     setPages(now);
     const next: Turn[] = request ? [...turns, { who: 'me', text: request, ...(answering ? { re: answering } : {}) }] : turns;
@@ -184,6 +199,7 @@ export default function ResumeAgent({
       t.who === 'me' ? { who: 'me', text: t.text, ...(t.re ? { re: t.re } : {}) } : { who: 'ai', text: [t.text, ...t.asks.map((q) => `Question: ${q}`)].join('\n') },
     );
     setTurns(next);
+    busyRef.current = true;
     setBusy(true);
     setError('');
     try {
@@ -218,19 +234,48 @@ export default function ResumeAgent({
       ]);
       setAsk('');
       setAnswering('');
+      return next.length;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'That did not go through. Try again.');
       if (request) setAsk(request);
       setTurns(turns);
+      return null;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   }
 
-  /** Applies the picked edits of one turn as a single change, so one Ctrl+Z undoes them all. */
-  function apply(t: number, which: number[]) {
+  const fitAsk = (p: number) => `Still ${pagesText(p)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`;
+
+  /**
+   * "Fit it for me": asks, applies the cuts and rewordings, measures, and asks again while the
+   * résumé is still over the goal, for at most MAX_AUTO_RUNS model calls. Each round is one undo step.
+   */
+  async function fitForMe() {
+    const start = current();
+    if (!start) return void setError('Open the editor on this page, then try again.');
+    let now = measure(start);
+    for (let run = 0; run < MAX_AUTO_RUNS; run++) {
+      setAuto(`round ${run + 1} of up to ${MAX_AUTO_RUNS}`);
+      const k = await send(log.current.length === 0 ? '' : fitAsk(now));
+      const turn = k === null ? undefined : log.current[k];
+      if (k === null || turn?.who !== 'ai') break;
+      const which = turn.edits.flatMap((e, i) => (AUTO_KINDS.includes(e.kind) ? [i] : []));
+      if (!which.length) break;
+      const after = apply(k, which);
+      if (after === null || after >= now - 0.02) break; // no progress: stop spending runs
+      now = after;
+      if (now <= target + 0.02) break;
+    }
+    setAuto('');
+  }
+
+  /** Applies the picked edits of one turn as a single change, so one Ctrl+Z undoes them all. Returns the new page count. */
+  function apply(t: number, which: number[]): number | null {
+    const turns = log.current;
     const turn = turns[t];
-    if (turn?.who !== 'ai') return;
+    if (turn?.who !== 'ai') return null;
     let results: boolean[] = [];
     let after: Resume | null = null;
     const taken = requestEdit((r) => {
@@ -244,15 +289,19 @@ export default function ResumeAgent({
     });
     if (!taken) {
       setError('Open the editor on this page, then apply again.');
-      return;
+      return null;
     }
     const state = [...turn.state];
     which.forEach((i, k) => (state[i] = results[k] ? 'applied' : 'stale'));
     setTurns(turns.map((x, k) => (k === t ? { ...turn, state, projected: project(turn.edits, state) } : x)));
-    if (after) setPages(measure(after));
+    if (!after) return null;
+    const n = measure(after);
+    setPages(n);
+    return n;
   }
 
   function skip(t: number, i: number) {
+    const turns = log.current;
     const turn = turns[t];
     if (turn?.who !== 'ai') return;
     const state = [...turn.state];
@@ -340,16 +389,25 @@ export default function ResumeAgent({
                 placeholder="Final-year student looking for internships. Switching into data roles. Keep the Halcyon job."
               />
             </div>
-            <button className="btn btn-primary self-start" disabled={busy}>
-              {busy ? (
-                <>
-                  Reading your résumé
-                  <Elapsed />
-                </>
-              ) : (
-                `Fit to ${target} ${target === 1 ? 'page' : 'pages'}`
-              )}
-            </button>
+            <div className="row">
+              <button className="btn btn-primary" disabled={busy}>
+                {busy && !auto ? (
+                  <>
+                    Reading your résumé
+                    <Elapsed />
+                  </>
+                ) : (
+                  `Fit to ${target} ${target === 1 ? 'page' : 'pages'}`
+                )}
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void fitForMe()}>
+                Fit it for me
+              </button>
+            </div>
+            <span className="hint">
+              Fit to shows each change for you to pick. Fit it for me applies the cuts and rewordings itself, up to {MAX_AUTO_RUNS} rounds, and leaves anything it would add for you. Ctrl+Z undoes a
+              round.
+            </span>
           </form>
         )}
 
@@ -494,14 +552,25 @@ export default function ResumeAgent({
                 )}
               </button>
               {!busy && !fits && pages !== null && (
-                <button type="button" className="btn" onClick={() => void send(`Still ${pagesText(pages)}. Fit it to ${target} ${target === 1 ? 'page' : 'pages'}.`)}>
-                  Fit again
-                </button>
+                <>
+                  <button type="button" className="btn" onClick={() => void send(fitAsk(pages))}>
+                    Fit again
+                  </button>
+                  <button type="button" className="btn" onClick={() => void fitForMe()}>
+                    Fit it for me
+                  </button>
+                </>
               )}
             </div>
           </form>
         )}
 
+        {auto && (
+          <p className="fix-note" role="status">
+            Fitting for you, {auto}
+            <Elapsed />
+          </p>
+        )}
         {error && (
           <p role="alert" className="notice notice-error">
             {error}
