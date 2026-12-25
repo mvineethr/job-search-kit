@@ -4,11 +4,14 @@ import LegalContact from '@/components/LegalContact';
 import PageBar from '@/components/PageBar';
 import { currentUser } from '@/lib/auth';
 import { MIN_AGE, OPERATOR, SITE_NAME, TERMS_UPDATED } from '@/lib/site';
+import { usingClaude } from '@/lib/ai-provider';
 
 export const metadata: Metadata = { title: `Privacy Policy · ${SITE_NAME}` };
 
 export default async function PrivacyPage() {
   const user = await currentUser();
+  // The page names the provider this deployment actually uses (lib/ai-provider.ts).
+  const claude = usingClaude();
   return (
     <>
       {user && <PageBar crumbs={[{ label: 'Privacy' }]} />}
@@ -104,7 +107,10 @@ export default async function PrivacyPage() {
         </p>
 
         <h2>Who else handles your data</h2>
-        <p>We use these providers to run the service. They process data on our behalf, not for their own use:</p>
+        <p>
+          We use these providers to run the service. They process data on our behalf
+          {claude ? ', not for their own use' : ', and the AI provider may also use it as described below'}:
+        </p>
         <ul>
           <li>
             <strong>Vercel</strong> hosts the website (United States).
@@ -112,12 +118,23 @@ export default async function PrivacyPage() {
           <li>
             <strong>Neon</strong> hosts the database where your account and documents are stored.
           </li>
-          <li>
-            <strong>Moonshot AI</strong>, the company behind the Kimi models, receives the text of your résumé, the
-            job description and your answers when you ask for a review, a tailored résumé, a letter or anything
-            else written by AI, and when your search profile is drafted (see above). Its servers may be outside
-            your country, including in China. We send only what is needed for that request.
-          </li>
+          {claude ? (
+            <li>
+              <strong>Anthropic</strong>, the company behind the Claude models (United States), receives the text of
+              your résumé, the job description and your answers when you ask for a review, a tailored résumé, a
+              letter or anything else written by AI, and when your search profile is drafted (see above). Under its
+              commercial terms it does not use this data to train its models. We send only what is needed for that
+              request.
+            </li>
+          ) : (
+            <li>
+              <strong>Moonshot AI</strong>, the company behind the Kimi models, receives the text of your résumé, the
+              job description and your answers when you ask for a review, a tailored résumé, a letter or anything
+              else written by AI, and when your search profile is drafted (see above). Its servers may be outside
+              your country, including in China. Its terms let it use what it receives to improve its own services.
+              We send only what is needed for that request.
+            </li>
+          )}
           <li>
             <strong>Google</strong> and <strong>LinkedIn</strong>, only if you choose to sign in with them.
           </li>
@@ -126,9 +143,9 @@ export default async function PrivacyPage() {
           </li>
         </ul>
         <p>
-          Your data may therefore be processed in countries other than yours, including the United States and
-          China, which may have different data-protection laws. We may also disclose data if the law requires it,
-          or to protect the service or its users from fraud or abuse.
+          Your data may therefore be processed in countries other than yours, including the United States
+          {claude ? '' : ' and China'}, which may have different data-protection laws. We may also disclose data if
+          the law requires it, or to protect the service or its users from fraud or abuse.
         </p>
 
         <h2>How long we keep it</h2>

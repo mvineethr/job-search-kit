@@ -59,7 +59,7 @@ docs/superpowers/        specs (design, UX, match score, onboarding, accounts) a
 | `render-resume.ts` | JSON → ATS-safe HTML (export); `dateRange()`; escapes all content |
 | `prompts.ts` | `loadPrompt(name)` — reads `core/`, substitutes `{{ATS_RULES}}`; `KNOWN` allowlist; `PROMPT_EFFORT` (review runs at medium). Prompts are cached per process: restart the dev server after editing `core/` |
 | `review-fixes.ts` | review fixes: `checkFix` (a bullet's rewrite may add no number, name or outcome its line lacks; the summary may draw on the whole résumé and "N years" the dates support; no unfillable holes), `applyFix(es)`, `requestApply` (window event the editor listens to) |
-| `provider.ts` | OpenAI-compatible client; tiers `primary`/`fast`/`fallback`; `streamCompletion`, `completeText`; emits `{type:'reasoning'|'content'}` events |
+| `provider.ts` | Claude (Anthropic SDK) or OpenAI-compatible client; tiers `primary`/`fast`/`fallback`; `streamCompletion`, `completeText`; emits `{type:'reasoning'|'content'}` events |
 | `ndjson.ts` | wire format for streamed events; buffers lines split across chunks |
 | `extract-json.ts` | `extractJsonObject`, `extractJsonArray`, `proseBefore` — use the one matching the prompt's output shape |
 | `verify-tailoring.ts` | **anti-fabrication**: strips skills absent from source, flags numbers/employers, restores dropped bullets/roles word for word (`restoreDroppedBullets`) |
@@ -137,7 +137,17 @@ Résumé garage: `/resumes` is the hub (Build from scratch → `/start/build`, w
 - **Form posts redirect with `backWithError`,** never return raw JSON to a browser form.
 - Design tokens in `web/app/globals.css` follow the Workbench spec (`docs/superpowers/specs/2026-10-17-workbench-redesign-design.md`): spacing 4/8/12/16/24/32/48/64, type 12–28px, radii 6/8/12, two neutral shadows, accent purple `#6d28d9` / dark `#a78bfa` since S6 (overrides the spec's cobalt; `test/tokens.test.ts` checks AA contrast), top navigation not a sidebar, no gradients/emoji/"AI-powered" copy, no exclamation marks.
 
-## Models (Moonshot Kimi, OpenAI-compatible)
+## Models
+
+**Claude** (`@anthropic-ai/sdk`) runs everything once `ANTHROPIC_API_KEY` is set (`lib/ai-provider.ts`;
+`AI_PROVIDER=moonshot` forces Kimi). Tier `primary` → newest Sonnet, `fast` → newest Haiku (owner's call 2026-12-25: follow the latest; `resolveModel` reads the Models API every 6h, never older than `CLAUDE_KNOWN_GOOD` sonnet-5-6 / haiku-5-5, skips models not listed as supporting adaptive thinking + effort, falls back to known-good; `CLAUDE_PRIMARY_NAME`/`CLAUDE_FAST_NAME` pin),
+`fallback` → Haiku (never another company: `/privacy` names one provider). Effort `CLAUDE_EFFORT`
+(default low; review medium), adaptive thinking with summaries as the progress stream, system prompt
+cached, Sonnet has `fallbacks: 'default'` for refusals in `completeText` only (a switch resets collected text; `streamCompletion` sends none).
+`/privacy` and `TERMS_VERSION` follow the provider, so switching asks everyone to agree again.
+Out of credit on Anthropic = 400 "credit balance is too low" (`isOutOfCredit`).
+
+**Moonshot Kimi** (OpenAI-compatible), used while the key is unset:
 
 | Tier | Env | Model | Used for |
 |---|---|---|---|
