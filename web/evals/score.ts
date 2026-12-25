@@ -6,6 +6,7 @@ import { loadAtsRules } from '../lib/prompts';
 import { LetterSchema, wordCount } from '../lib/letter-schema';
 import { MatchOutputSchema, verifyEvidence, matchSource, viewMatch, band } from '../lib/match';
 import { parseFindings } from '../lib/findings-schema';
+import { verifyLetter } from '../lib/outreach';
 import type { Fixture } from './fixtures';
 
 export type Score = { gates: Record<string, boolean>; metrics: Record<string, number> };
@@ -131,6 +132,8 @@ export function scoreLetter(text: string, fx: Fixture): Score {
   const parsed = LetterSchema.safeParse(extractJsonObject(text));
   if (!parsed.success) return NOT_PARSED;
   const body = parsed.data.paragraphs.join('\n');
+  // The app's own check (PR 27), run as the letter route runs it: what a person would see flagged.
+  const checked = verifyLetter(parsed.data, sourceText(fx.resume, fx.resumeText), fx, fx.resume.name);
   // Quoting the posting's own numbers ("your team of 12") is not invention.
   return {
     gates: {
@@ -142,6 +145,9 @@ export function scoreLetter(text: string, fx: Fixture): Score {
       filler: findGenericPhrases(parsed.data.paragraphs.map((p) => ({ where: 'Letter', text: p })), bannedList(), fx.description).length,
       coverage: coverage(body, fx.truth.supported),
       words: wordCount(parsed.data),
+      flaggedNumbers: checked.unsupportedNumbers.length,
+      flaggedNames: checked.unsupportedNames.length,
+      greetingReplaced: checked.greeting === parsed.data.greeting ? 0 : 1,
     },
   };
 }
