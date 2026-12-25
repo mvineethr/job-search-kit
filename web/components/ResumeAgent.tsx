@@ -113,7 +113,8 @@ function lineChange(e: AgentEdit): string {
   const before = e.before.reduce((n, b) => n + linesOf(b), 0);
   const after = linesOf(e.after);
   const l = (n: number) => `${n} ${n === 1 ? 'line' : 'lines'}`;
-  return before === after ? `Still ${l(after)}` : `${l(before)} → ${l(after)}`;
+  if (before === after) return after > 1 ? `Still ${l(after)}` : '';
+  return `${l(before)} → ${l(after)}`;
 }
 
 /** Pages the résumé would print to with these edits applied; null when nothing is left to apply. */
