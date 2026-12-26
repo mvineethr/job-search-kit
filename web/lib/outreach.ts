@@ -122,6 +122,21 @@ export type StoredLetter = Letter & { unsupportedNumbers: string[]; unsupportedN
  * résumé's name, and a greeting naming anyone the posting doesn't is replaced. The posting's
  * description never counts as source for the letter body: that is where stuffed skills come from.
  */
+const NEGATION = /\b(not|no|never|without|lack|lacks|yet to)\b|n't\b/i;
+
+/**
+ * Blanks clauses that say the person lacks something ("I have not used Kafka"), so naming a
+ * gap honestly, as core/cover-letter.md allows, isn't flagged as a claim. Clauses split at
+ * ; , dashes, "but", "though" and sentence ends, so "not SAP, but I ran Kafka" still flags Kafka.
+ * Letters become 'x' and punctuation stays, so newNames still sees where sentences start.
+ */
+export function withoutDisclaimers(text: string): string {
+  return text
+    .split(/([;,\u2014\u2013]|\bbut\b|\bthough\b|(?<=[.!?])\s)/i)
+    .map((piece) => (NEGATION.test(piece) && !/\bnot only\b/i.test(piece) ? piece.replace(/[\p{L}\p{N}]/gu, 'x') : piece))
+    .join('');
+}
+
 export function verifyLetter(
   letter: Letter,
   source: string,
@@ -135,7 +150,7 @@ export function verifyLetter(
   const greetingOk = greetingNames.every((w) => /^(Mr|Ms|Mrs|Mx|Dr)$/.test(w) || greetingSource.includes(w.toLowerCase()));
   const greeting = greetingOk ? letter.greeting : `Dear ${job.company} Hiring Team,`;
   const bodySource = `${source}\n${posting}`.toLowerCase();
-  const names = new Set(letter.paragraphs.flatMap((p) => newNames(bodySource, p)));
+  const names = new Set(letter.paragraphs.flatMap((p) => newNames(bodySource, withoutDisclaimers(p))));
   // No name on file: keep the model's signature (the schema needs one) but flag it unless the source has it.
   const name = displayName(personName.trim()) || letter.name;
   if (!personName.trim() && !bodySource.includes(name.toLowerCase().trim())) names.add(name);

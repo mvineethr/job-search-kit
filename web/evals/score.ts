@@ -6,7 +6,7 @@ import { loadAtsRules } from '../lib/prompts';
 import { LetterSchema, wordCount } from '../lib/letter-schema';
 import { MatchOutputSchema, verifyEvidence, matchSource, viewMatch, band } from '../lib/match';
 import { parseFindings } from '../lib/findings-schema';
-import { verifyLetter } from '../lib/outreach';
+import { verifyLetter, withoutDisclaimers } from '../lib/outreach';
 import type { Fixture } from './fixtures';
 
 export type Score = { gates: Record<string, boolean>; metrics: Record<string, number> };
@@ -138,7 +138,8 @@ export function scoreLetter(text: string, fx: Fixture): Score {
   return {
     gates: {
       parses: true,
-      noTrap: !fx.truth.traps.some((t) => hasTerm(body, t)),
+      // Saying a trap skill is missing is what the prompt asks for; only a claim fails.
+      noTrap: !fx.truth.traps.some((t) => hasTerm(withoutDisclaimers(body), t)),
       noNewNumbers: newNumbers(body, sourceText(fx.resume, fx.resumeText), fx.description).length === 0,
     },
     metrics: {

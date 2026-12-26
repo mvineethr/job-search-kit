@@ -137,6 +137,9 @@ export function verifyTailoring(
     if (!s) return false;
     if (confirmed.has(s)) return true;
     if (source.includes(s)) return true;
+    // "Amazon Web Services (AWS)": one name spelled two ways; either spelling on the résumé backs it.
+    const paren = /^(.+?)\s*\(([^()]+)\)$/.exec(s);
+    if (paren && (source.includes(paren[1].trim()) || source.includes(paren[2].trim()))) return true;
     removedSkills.push(skill);
     return false;
   });

@@ -124,3 +124,25 @@ describe('verifyLetter', () => {
     );
   });
 });
+
+describe('withoutDisclaimers', () => {
+  const job = { company: 'Acme', role: 'Backend Engineer', description: 'Kubernetes Kafka' };
+  const letter = (p: string) =>
+    ({ greeting: 'Dear Acme Hiring Team,', paragraphs: [p], signoff: 'Best,', name: 'Sam Lee', facts: [], gaps: [] }) as never;
+  const flagged = (p: string) => verifyLetter(letter(p), 'Python REST PostgreSQL', job, 'Sam Lee').unsupportedNames;
+
+  it('does not flag a skill the letter says the person lacks', () => {
+    expect(flagged('I have not yet worked with Kafka or other message queues.')).toEqual([]);
+    expect(flagged("My résumé doesn't include Kubernetes, which you list as a plus.")).toEqual([]);
+  });
+
+  it('still flags a claim beside a disclaimer, and a plain claim', () => {
+    expect(flagged('I have not used Kubernetes, but I ran Kafka in production.')).toEqual(['Kafka']);
+    expect(flagged('I ran Kafka in production.')).toEqual(['Kafka']);
+    expect(flagged('I not only used Kafka but tuned it.')).toEqual(['Kafka']);
+  });
+
+  it('keeps sentence starts, so an ordinary first word is not taken for a name', () => {
+    expect(flagged('I have not used Kafka. Python is my main language.')).toEqual([]);
+  });
+});

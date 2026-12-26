@@ -10,6 +10,13 @@ function tailoredFrom(changes: Partial<Resume>): Resume {
 }
 
 describe('verifyTailoring — skills', () => {
+  it('keeps a "Long Name (ABBR)" skill when either spelling is on the résumé', () => {
+    const tailored = tailoredFrom({ skills: ['Container Orchestration (Kubernetes)', 'Service Now (SNOW)'] });
+    const { cleaned, audit } = verifyTailoring(tailored, original);
+    expect(cleaned.skills).toEqual(['Container Orchestration (Kubernetes)']);
+    expect(audit.removedSkills).toEqual(['Service Now (SNOW)']);
+  });
+
   // The real failure: eight skills appeared that the source never mentioned,
   // lifted from the job posting. ServiceNow on your résumé is a problem at interview.
   it('removes a skill the source résumé never mentions', () => {
