@@ -10,6 +10,13 @@ function tailoredFrom(changes: Partial<Resume>): Resume {
 }
 
 describe('verifyTailoring — skills', () => {
+  it('keeps "Name (INITIALS)" when either spelling is on the résumé, nothing else in brackets', () => {
+    const tailored = tailoredFrom({ skills: ['Amazon Web Services (AWS)', 'Service Now (SN)', 'Go (Golang Rust)'] });
+    const { cleaned, audit } = verifyTailoring(tailored, original);
+    expect(cleaned.skills).toEqual(['Amazon Web Services (AWS)']);
+    expect(audit.removedSkills).toEqual(['Service Now (SN)', 'Go (Golang Rust)']);
+  });
+
   // The real failure: eight skills appeared that the source never mentioned,
   // lifted from the job posting. ServiceNow on your résumé is a problem at interview.
   it('removes a skill the source résumé never mentions', () => {
