@@ -62,9 +62,9 @@ field. If the résumé gives no date for a role, use empty strings rather than g
    `[verb] + [scope] + [outcome] + [impact]`.
 5. **Surface buried experience** that is genuinely relevant to this role.
 6. **Skills: only what the résumé already contains, spelled as the résumé spells it.** Copy
-   each skill's name from the résumé ("AWS" stays "AWS"); to add the posting's spelling, put
-   the résumé's in brackets: "Kubernetes (K8s)". Do not turn duties from bullets into new
-   skill labels ("bank reconciliations", "patient assignments"): they stay in the bullets. You
+   each skill's name from the résumé ("AWS" stays "AWS"). If the posting spells it out, you
+   may write both as name and initials: "Amazon Web Services (AWS)". Do not turn duties
+   from bullets into new skill labels ("bank reconciliations", "patient assignments"): they stay in the bullets. You
    may **not** add a skill because the posting asks for it. If the posting wants
    CloudFormation, ServiceNow or Azure DevOps and the résumé never mentions them, they go in
    `missing`, not in `skills`. A skill on a résumé is a claim the person has to defend in an

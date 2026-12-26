@@ -10,11 +10,11 @@ function tailoredFrom(changes: Partial<Resume>): Resume {
 }
 
 describe('verifyTailoring — skills', () => {
-  it('keeps a "Long Name (ABBR)" skill when either spelling is on the résumé', () => {
-    const tailored = tailoredFrom({ skills: ['Container Orchestration (Kubernetes)', 'Service Now (SNOW)'] });
+  it('keeps "Name (INITIALS)" when either spelling is on the résumé, nothing else in brackets', () => {
+    const tailored = tailoredFrom({ skills: ['Amazon Web Services (AWS)', 'Service Now (SN)', 'Go (Golang Rust)'] });
     const { cleaned, audit } = verifyTailoring(tailored, original);
-    expect(cleaned.skills).toEqual(['Container Orchestration (Kubernetes)']);
-    expect(audit.removedSkills).toEqual(['Service Now (SNOW)']);
+    expect(cleaned.skills).toEqual(['Amazon Web Services (AWS)']);
+    expect(audit.removedSkills).toEqual(['Service Now (SN)', 'Go (Golang Rust)']);
   });
 
   // The real failure: eight skills appeared that the source never mentioned,

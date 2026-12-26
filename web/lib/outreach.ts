@@ -128,12 +128,24 @@ const NEGATION = /\b(not|no|never|without|lack|lacks|yet to)\b|n't\b/i;
  * Blanks clauses that say the person lacks something ("I have not used Kafka"), so naming a
  * gap honestly, as core/cover-letter.md allows, isn't flagged as a claim. Clauses split at
  * ; , dashes, "but", "though" and sentence ends, so "not SAP, but I ran Kafka" still flags Kafka.
+ * A negation carries over commas only into short list items ("not Kafka, Kubernetes, or Terraform").
  * Letters become 'x' and punctuation stays, so newNames still sees where sentences start.
  */
 export function withoutDisclaimers(text: string): string {
+  const blank = (piece: string) => piece.replace(/[\p{L}\p{N}]/gu, 'x');
+  const listItem = (piece: string) => piece.trim().split(/\s+/).length <= 4 && !/\b(I|we|my)\b/.test(piece);
+  let negating = false;
   return text
     .split(/([;,\u2014\u2013]|\bbut\b|\bthough\b|(?<=[.!?])\s)/i)
-    .map((piece) => (NEGATION.test(piece) && !/\bnot only\b/i.test(piece) ? piece.replace(/[\p{L}\p{N}]/gu, 'x') : piece))
+    .map((piece, i, all) => {
+      if (i % 2 === 1) {
+        if (piece !== ',') negating = false; // any other boundary can change polarity
+        return piece;
+      }
+      if (NEGATION.test(piece) && !/\bnot only\b/i.test(piece)) negating = true;
+      else if (!(negating && listItem(piece))) negating = false;
+      return negating ? blank(piece) : piece;
+    })
     .join('');
 }
 

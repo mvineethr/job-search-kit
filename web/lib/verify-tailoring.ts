@@ -137,9 +137,15 @@ export function verifyTailoring(
     if (!s) return false;
     if (confirmed.has(s)) return true;
     if (source.includes(s)) return true;
-    // "Amazon Web Services (AWS)": one name spelled two ways; either spelling on the résumé backs it.
+    // "Amazon Web Services (AWS)": a name and its initials; either spelling on the résumé backs it.
+    // Only initials count, so "Java (JavaScript)" can't slip a second skill in.
     const paren = /^(.+?)\s*\(([^()]+)\)$/.exec(s);
-    if (paren && (source.includes(paren[1].trim()) || source.includes(paren[2].trim()))) return true;
+    if (paren) {
+      const [long, short] = [paren[1].trim(), paren[2].trim()];
+      const initials = (t: string) => t.split(/[\s-]+/).map((w) => w[0]).join('');
+      const sameName = initials(long) === short.replace(/[\s.]/g, '') || initials(short) === long.replace(/[\s.]/g, '');
+      if (sameName && (source.includes(long) || source.includes(short))) return true;
+    }
     removedSkills.push(skill);
     return false;
   });

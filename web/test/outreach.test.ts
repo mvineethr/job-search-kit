@@ -134,12 +134,14 @@ describe('withoutDisclaimers', () => {
   it('does not flag a skill the letter says the person lacks', () => {
     expect(flagged('I have not yet worked with Kafka or other message queues.')).toEqual([]);
     expect(flagged("My résumé doesn't include Kubernetes, which you list as a plus.")).toEqual([]);
+    expect(flagged('I have not used Kafka, Kubernetes, or Terraform yet.')).toEqual([]);
   });
 
   it('still flags a claim beside a disclaimer, and a plain claim', () => {
     expect(flagged('I have not used Kubernetes, but I ran Kafka in production.')).toEqual(['Kafka']);
     expect(flagged('I ran Kafka in production.')).toEqual(['Kafka']);
     expect(flagged('I not only used Kafka but tuned it.')).toEqual(['Kafka']);
+    expect(flagged('I have not used Kubernetes, I ran Kafka in production.')).toEqual(['Kafka']);
   });
 
   it('keeps sentence starts, so an ordinary first word is not taken for a name', () => {
